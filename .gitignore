@@ -6,6 +6,10 @@ __pycache__/
 # C extensions
 *.so
 
+# Generated OSM catalog and city extract
+/data/**/*.osm.pbf
+/data/**/*.sqlite3
+
 # Distribution / packaging
 .Python
 build/
