@@ -77,7 +77,7 @@ def run_agent(
     langfuse = get_client() if tracing else None
     config: RunnableConfig = {"callbacks": [CallbackHandler()] if tracing else []}
     observation = (
-        langfuse.start_as_current_observation(name="ask", as_type="agent")
+        langfuse.start_as_current_observation(name="latlon-scout", as_type="agent")
         if langfuse is not None else nullcontext()
     )
     try:
