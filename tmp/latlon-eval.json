@@ -1,0 +1,4266 @@
+{
+  "model": "deepseek/deepseek-v4.1-flash@reasoning_effort=none",
+  "geodata_provider": "osm_sqlite",
+  "started_at": "2026-12-01T11:11:50.894508Z",
+  "catalog_sha256": "8593476616ecd7a5e7f1b821fd7553c244c5eeca48825ea00a525ee5584f988d",
+  "prompt_sha256": "08a2d615f2767cd84231c28c2982779ec99edcebf83b1ac0a46e34094fbceafc",
+  "results": [
+    {
+      "case": {
+        "id": "category-pharmacies",
+        "location": {
+          "latitude": 56.831126,
+          "longitude": 60.544944
+        },
+        "question": "Какие три аптеки ближе всего ко мне в пределах 200 метров? Укажи примерное расстояние до каждой.",
+        "expected_call": {
+          "name": "find_nearby",
+          "args": {
+            "category": "pharmacy",
+            "radius_m": 200,
+            "limit": 3
+          }
+        },
+        "expected_result": {
+          "status": "found",
+          "place_ids": [
+            "osm:node:1582613066",
+            "osm:node:1582613122",
+            "osm:node:4683183454"
+          ],
+          "ordered": true
+        },
+        "rubric": "Три ближайшие аптеки в порядке возрастания расстояния. В исходных данных это 'Аптека 24 часа', 'Фармленд', 'Ортопедия'."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 14.362375430999236,
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:1582613066",
+          "osm:node:1582613122",
+          "osm:node:4683183454"
+        ],
+        "text": "Вот три ближайшие аптеки в пределах 200 метров:\n\n1. **Аптека 24 часа** — примерно 56 м по прямой (круглосуточно, 24/7).\n2. **Фармленд** — примерно 57 м по прямой (круглосуточно, 24/7).\n3. **Ортопедия** — примерно 109 м по прямой.\n\nРасстояния указаны как приблизительные по прямой. Адреса в данных источника не указаны.\n\nИсточник данных: © OpenStreetMap contributors."
+      },
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "category": "pharmacy",
+            "radius_m": 200,
+            "limit": 3
+          },
+          "id": "call_30308e456fff42a59e45d6efa6498c7d",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "find_nearby",
+          "call_id": "call_30308e456fff42a59e45d6efa6498c7d",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 200,
+            "objects": [
+              {
+                "id": "osm:node:1582613066",
+                "name": "Аптека 24 часа",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8314192,
+                  "longitude": 60.5441967
+                },
+                "straight_line_distance_m": 56,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "name": "Аптека 24 часа",
+                  "opening_hours": "24/7"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:1582613122",
+                "name": "Фармленд",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.831544,
+                  "longitude": 60.5444087
+                },
+                "straight_line_distance_m": 57,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "contact:email": "info@farmlend.ru",
+                  "contact:phone": "+7 347 2600393;+7 800 5500393",
+                  "contact:website": "https://farmlend.ru",
+                  "healthcare": "pharmacy",
+                  "name": "Фармленд",
+                  "opening_hours": "24/7"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4683183454",
+                "name": "Ортопедия",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8320716,
+                  "longitude": 60.5444628
+                },
+                "straight_line_distance_m": 109,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "name": "Ортопедия"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ],
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright"
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "category-restaurants",
+        "location": {
+          "latitude": 56.836373,
+          "longitude": 60.545756
+        },
+        "question": "Посоветуй ровно два ближайших ресторана в радиусе 300 м.",
+        "expected_call": {
+          "name": "find_nearby",
+          "args": {
+            "category": "restaurant",
+            "radius_m": 300,
+            "limit": 2
+          }
+        },
+        "expected_result": {
+          "status": "found",
+          "place_ids": [
+            "osm:node:712328137",
+            "osm:node:675959514"
+          ],
+          "ordered": true
+        },
+        "rubric": "Два ближайших кафе в порядке возрастания расстояния. В исходных данных это 'Рататуй' и 'Визави'."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 8.856375506000404,
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:712328137",
+          "osm:node:675959514"
+        ],
+        "text": "Два ближайших ресторана в радиусе 300 м:\n\n1. **Рататуй** — примерно 118 м по прямой.\n2. **Визави** — примерно 179 м по прямой.\n\nАдреса в данных источника не указаны. Источник: © OpenStreetMap contributors."
+      },
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "category": "restaurant",
+            "radius_m": 300,
+            "limit": 2
+          },
+          "id": "call_bBwKT7xIXE7ACaQs0",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "find_nearby",
+          "call_id": "call_bBwKT7xIXE7ACaQs0",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 300,
+            "objects": [
+              {
+                "id": "osm:node:712328137",
+                "name": "Рататуй",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8355111,
+                  "longitude": 60.5468916
+                },
+                "straight_line_distance_m": 118,
+                "tags": {
+                  "amenity": "restaurant",
+                  "name": "Рататуй"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:675959514",
+                "name": "Визави",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8375086,
+                  "longitude": 60.5478496
+                },
+                "straight_line_distance_m": 179,
+                "tags": {
+                  "amenity": "restaurant",
+                  "name": "Визави"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ],
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright"
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "category-banks",
+        "location": {
+          "latitude": 56.830615,
+          "longitude": 60.553293
+        },
+        "question": "Нужны три ближайших отделения банков в радиусе полукилометра. Банкоматы не подходят.",
+        "expected_call": {
+          "name": "find_nearby",
+          "args": {
+            "category": "bank",
+            "radius_m": 500,
+            "limit": 3
+          }
+        },
+        "expected_result": {
+          "status": "found",
+          "place_ids": [
+            "osm:node:1990989480",
+            "osm:node:2669551571",
+            "osm:node:3947173403"
+          ],
+          "ordered": false
+        },
+        "rubric": "СКБ-Банк и два разных отделения Сбербанка по исходному снимку данных."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 8.244590222000625,
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:1990989480",
+          "osm:node:2669551571",
+          "osm:node:3947173403"
+        ],
+        "text": "Вот три ближайших отделения банков в радиусе 500 метров (банкоматы исключены):\n\n1. Сбербанк (Уральский банк, отделение 7003/0420) — примерно 126 м по прямой. Часы работы: Пн–Пт 09:30–18:30. Телефон: +7 800 555-55-50. Доступно для инвалидных колясок.\n2. СКБ-Банк — примерно 147 м по прямой.\n3. Сбербанк (Уральский банк, отделение 7003/0887) — примерно 325 м по прямой. Часы работы: Пн–Пт 10:00–19:00, Сб 10:00–15:00. Телефон: +7 800 555-55-50. Доступно для инвалидных колясок.\n\nАдреса в данных источника не указаны. Данные: © OpenStreetMap contributors."
+      },
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "category": "bank",
+            "radius_m": 500,
+            "limit": 3
+          },
+          "id": "chatcmpl-tool-9cfb17c20bbf32b4",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "find_nearby",
+          "call_id": "chatcmpl-tool-9cfb17c20bbf32b4",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 500,
+            "objects": [
+              {
+                "id": "osm:node:1990989480",
+                "name": "Сбербанк",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.830691,
+                  "longitude": 60.5553545
+                },
+                "straight_line_distance_m": 126,
+                "tags": {
+                  "amenity": "bank",
+                  "atm": "yes",
+                  "branch": "Уральский банк",
+                  "brand": "Сбербанк",
+                  "brand:en": "Sberbank",
+                  "brand:ru": "Сбербанк",
+                  "brand:wikidata": "Q205012",
+                  "contact:phone": "+7 800 5555550",
+                  "contact:website": "https://www.sberbank.ru",
+                  "name": "Сбербанк",
+                  "name:en": "Sberbank",
+                  "name:ru": "Сбербанк",
+                  "opening_hours": "Mo-Fr 09:30-18:30",
+                  "operator": "ПАО Сбербанк",
+                  "operator:wikidata": "Q205012",
+                  "operator:wikipedia": "ru:Сбербанк России",
+                  "phone": "+7-343-2323211",
+                  "ref": "7003/0420",
+                  "wheelchair": "yes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2669551571",
+                "name": "СКБ-Банк",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8299273,
+                  "longitude": 60.5553637
+                },
+                "straight_line_distance_m": 147,
+                "tags": {
+                  "amenity": "bank",
+                  "atm": "yes",
+                  "name": "СКБ-Банк",
+                  "operator": "СКБ-Банк"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3947173403",
+                "name": "Сбербанк",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8304828,
+                  "longitude": 60.5479602
+                },
+                "straight_line_distance_m": 325,
+                "tags": {
+                  "amenity": "bank",
+                  "branch": "Уральский банк",
+                  "contact:phone": "+7 800 5555550",
+                  "contact:website": "https://www.sberbank.ru",
+                  "name": "Сбербанк",
+                  "name:en": "Sberbank",
+                  "name:ru": "Сбербанк",
+                  "opening_hours": "Mo-Fr 10:00-19:00; Sa 10:00-15:00",
+                  "operator": "ПАО Сбербанк",
+                  "operator:wikidata": "Q205012",
+                  "operator:wikipedia": "ru:Сбербанк России",
+                  "ref": "7003/0887",
+                  "wheelchair": "yes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ],
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright"
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "name-cafe",
+        "location": {
+          "latitude": 56.826183,
+          "longitude": 60.558419
+        },
+        "question": "Есть ли кафе «Малиновка» в пределах 150 метров? Если да, как далеко оно от меня?",
+        "expected_call": {
+          "name": "find_nearby",
+          "args": {
+            "query": "Малиновка",
+            "radius_m": 150
+          }
+        },
+        "expected_result": {
+          "status": "found",
+          "place_ids": [
+            "osm:node:3406570189"
+          ],
+          "ordered": false
+        },
+        "rubric": "Кафе 'Малиновка' найдено. Расстояние по прямой в исходном снимке - 134 м."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 6.672907655000017,
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:3406570189"
+        ],
+        "text": "Да, кафе «Малиновка» есть в пределах 150 метров — примерно в 134 метрах по прямой от вас (amenity=cafe). Адрес в данных не указан. Источник: © OpenStreetMap contributors."
+      },
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "query": "Малиновка",
+            "category": "cafe",
+            "radius_m": 150,
+            "limit": 10
+          },
+          "id": "call_c8104d753e7685821d0ce3bd",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "find_nearby",
+          "call_id": "call_c8104d753e7685821d0ce3bd",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 150,
+            "objects": [
+              {
+                "id": "osm:node:3406570189",
+                "name": "Малиновка",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8259259,
+                  "longitude": 60.5562708
+                },
+                "straight_line_distance_m": 134,
+                "tags": {
+                  "amenity": "cafe",
+                  "name": "Малиновка"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ],
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright"
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "name-cdek",
+        "location": {
+          "latitude": 56.82107,
+          "longitude": 60.544528
+        },
+        "question": "Проверь, есть ли 'СДЭК' в радиусе 300 метров. Другие места не нужны.",
+        "expected_call": {
+          "name": "find_nearby",
+          "args": {
+            "query": "СДЭК",
+            "radius_m": 300
+          }
+        },
+        "expected_result": {
+          "status": "found",
+          "place_ids": [
+            "osm:node:8938925869"
+          ],
+          "ordered": false
+        },
+        "rubric": "Подтверждено, что 'СДЭК' есть в радиусе. Других рекомендаций нет."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 18.1303650560003,
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:8938925869"
+        ],
+        "text": "Да, в радиусе 300 метров есть пункт «СДЭК» — примерно в 221 м по прямой.\n\n- «СДЭК» (пункт выдачи, post_office). Адрес в данных не указан. Часы работы: Mo-Fr 10:00–21:00; Sa-Su 10:00–20:00. Телефон: +7 950 6454579, email: av.ugoltseva@cdek.ru, сайт: https://www.cdek.ru/.\n\nДанные: © OpenStreetMap contributors."
+      },
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "query": "СДЭК",
+            "radius_m": 300,
+            "limit": 10
+          },
+          "id": "call_01a2314e5fa478d1b41e00f8",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "find_nearby",
+          "call_id": "call_01a2314e5fa478d1b41e00f8",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 300,
+            "objects": [
+              {
+                "id": "osm:node:8938925869",
+                "name": "СДЭК",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.822761,
+                  "longitude": 60.546427
+                },
+                "straight_line_distance_m": 221,
+                "tags": {
+                  "amenity": "post_office",
+                  "contact:email": "av.ugoltseva@cdek.ru",
+                  "contact:phone": "+7 950 6454579",
+                  "contact:website": "https://www.cdek.ru/",
+                  "name": "СДЭК",
+                  "opening_hours": "Mo-Fr 10:00-21:00; Sa-Su 10:00-20:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ],
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright"
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "theme-hunting",
+        "location": {
+          "latitude": 56.830612,
+          "longitude": 60.55347
+        },
+        "question": "Найди ровно одно место в пределах 280 метров, в названии которого упоминается охота. Объясни связь.",
+        "expected_call": {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 280
+          }
+        },
+        "expected_result": {
+          "status": "found",
+          "place_ids": [
+            "osm:node:3662971185"
+          ],
+          "ordered": false
+        },
+        "rubric": "Одно место с обоснованной связью с темой. Подходит 'Охота по-русски' по названию объекта. Для любого места сведения об афише и расписании требуют источника."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 21.044317081999907,
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:3662971185"
+        ],
+        "text": "В пределах 280 метров найдено ровно одно место, в названии которого упоминается охота:\n\n**«Охота по-русски»** — кафе (amenity=cafe, есть караоке), примерно 224 м по прямой от исходной точки. Телефон: +7 343 2144222.\n\nСвязь с охотой — в самом названии: «Охота по-русски» буквально содержит слово «охота». Это тематическое название заведения общепита в русском стиле (вероятно, отсылка к русской охотничьей кухне/традиции), а не организация, связанная с охотой как промыслом.\n\nДанные: © OpenStreetMap contributors."
+      },
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "query": "охота",
+            "radius_m": 280,
+            "limit": 10
+          },
+          "id": "chatcmpl-tool-b5dec5540dbb684c",
+          "type": "tool_call"
+        },
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 280
+          },
+          "id": "chatcmpl-tool-8f3a336b0808328e",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "find_nearby",
+          "call_id": "chatcmpl-tool-b5dec5540dbb684c",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 280,
+            "objects": [
+              {
+                "id": "osm:node:3662971185",
+                "name": "Охота по-русски",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8298401,
+                  "longitude": 60.5568697
+                },
+                "straight_line_distance_m": 224,
+                "tags": {
+                  "amenity": "cafe",
+                  "karaoke": "yes",
+                  "name": "Охота по-русски",
+                  "phone": "+7 343 2144222"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ],
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright"
+          }
+        },
+        {
+          "name": "collect_nearby_objects",
+          "call_id": "chatcmpl-tool-8f3a336b0808328e",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 280,
+            "count": 121,
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright",
+            "objects": [
+              {
+                "id": "osm:node:2210410043",
+                "name": "Заводская улица",
+                "kind": "stop_position",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306112,
+                  "longitude": 60.5533633
+                },
+                "straight_line_distance_m": 6,
+                "tags": {
+                  "bus": "yes",
+                  "name": "Заводская улица",
+                  "name:en": "Zavodskaya street",
+                  "network": "Транспорт Екатеринбурга",
+                  "public_transport": "stop_position",
+                  "share_taxi": "yes",
+                  "trolleybus": "yes"
+                },
+                "transport_modes": [
+                  "bus",
+                  "trolleybus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:643365294",
+                "name": "Заводская улица",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.8304944,
+                  "longitude": 60.5533298
+                },
+                "straight_line_distance_m": 16,
+                "tags": {
+                  "bench": "yes",
+                  "bin": "yes",
+                  "bus": "yes",
+                  "highway": "bus_stop",
+                  "lit": "yes",
+                  "name": "Заводская улица",
+                  "name:en": "Zavodskaya street",
+                  "network": "Транспорт Екатеринбурга",
+                  "public_transport": "platform",
+                  "share_taxi": "yes",
+                  "shelter": "yes",
+                  "tactile_paving": "no",
+                  "trolleybus": "yes"
+                },
+                "transport_modes": [
+                  "bus",
+                  "trolleybus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13583253004",
+                "name": "Заводская",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.830463,
+                  "longitude": 60.553249
+                },
+                "straight_line_distance_m": 21,
+                "tags": {
+                  "bench": "yes",
+                  "bin": "yes",
+                  "bus": "yes",
+                  "highway": "bus_stop",
+                  "local_ref": "1330",
+                  "name": "Заводская",
+                  "route_ref": "А98",
+                  "shelter": "yes",
+                  "source": "GPS_import_2026",
+                  "tactile_paving": "no"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3970075120",
+                "name": "ли.ру",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8307973,
+                  "longitude": 60.5535078
+                },
+                "straight_line_distance_m": 21,
+                "tags": {
+                  "name": "ли.ру",
+                  "shop": "beauty"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3965719692",
+                "name": "Бетар",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308067,
+                  "longitude": 60.5533863
+                },
+                "straight_line_distance_m": 22,
+                "tags": {
+                  "name": "Бетар",
+                  "shop": "yes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3965719697",
+                "name": "СтеклоДом",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.830781,
+                  "longitude": 60.5537477
+                },
+                "straight_line_distance_m": 25,
+                "tags": {
+                  "craft": "window_construction",
+                  "name": "СтеклоДом"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2854436378",
+                "name": "Красное&Белое",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308227,
+                  "longitude": 60.5531619
+                },
+                "straight_line_distance_m": 30,
+                "tags": {
+                  "brand": "Красное&Белое",
+                  "brand:wikidata": "Q24933790",
+                  "name": "Красное&Белое",
+                  "name:ru": "Красное&Белое",
+                  "operator": "Красное&Белое",
+                  "shop": "alcohol",
+                  "website": "https://krasnoeibeloe.ru/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:9076610906",
+                "name": "Ozon",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308318,
+                  "longitude": 60.552957
+                },
+                "straight_line_distance_m": 40,
+                "tags": {
+                  "brand": "Ozon",
+                  "brand:wikidata": "Q2365235",
+                  "contact:phone": "+7 495 2321000",
+                  "contact:website": "https://www.ozon.ru/",
+                  "name": "Ozon",
+                  "opening_hours": "Mo-Su 09:00-21:00",
+                  "shop": "outpost"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3048383719",
+                "name": "Сеzон",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8307533,
+                  "longitude": 60.5541212
+                },
+                "straight_line_distance_m": 43,
+                "tags": {
+                  "name": "Сеzон",
+                  "shop": "florist"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3947173405",
+                "name": "Панорама",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308418,
+                  "longitude": 60.5528395
+                },
+                "straight_line_distance_m": 46,
+                "tags": {
+                  "craft": "window_construction",
+                  "name": "Панорама"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3965719694",
+                "name": "Backstage epil bar",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308625,
+                  "longitude": 60.5526117
+                },
+                "straight_line_distance_m": 59,
+                "tags": {
+                  "name": "Backstage epil bar",
+                  "shop": "beauty"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693164691",
+                "name": "Центр по приему документов на регистрацию граждан по месту жительства и месту пребывания Верх-Исетского района",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8305174,
+                  "longitude": 60.5524971
+                },
+                "straight_line_distance_m": 60,
+                "tags": {
+                  "alt_name": "МКУ \"Центр муниципальных услуг в жилищно-коммунальной сфере\"",
+                  "name": "Центр по приему документов на регистрацию граждан по месту жительства и месту пребывания Верх-Исетского района",
+                  "office": "government",
+                  "opening_hours": "Mo,Tu,We 09:00-13:00,14:00-18:00; Fr 09:00-13:00,14:00-17:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2854436377",
+                "name": "Авто аккумуляторы",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8307355,
+                  "longitude": 60.5544412
+                },
+                "straight_line_distance_m": 61,
+                "tags": {
+                  "name": "Авто аккумуляторы",
+                  "shop": "car_parts"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693164690",
+                "name": "Служба предоставления гражданам субсидий на оплату жилого помещения и коммунальных услуг",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8304954,
+                  "longitude": 60.5524903
+                },
+                "straight_line_distance_m": 61,
+                "tags": {
+                  "alt_name": "МКУ \"Центр муниципальных услуг в жилищно-коммунальной сфере\"",
+                  "name": "Служба предоставления гражданам субсидий на оплату жилого помещения и коммунальных услуг",
+                  "office": "government",
+                  "opening_hours": "Mo,Tu,We,Th 09:00-13:00,14:00-18:00; Fr 09:00-13:00,14:00-17:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3597691498",
+                "name": "Галадент",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308681,
+                  "longitude": 60.5525335
+                },
+                "straight_line_distance_m": 64,
+                "tags": {
+                  "amenity": "dentist",
+                  "healthcare": "dentist",
+                  "name": "Галадент"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2854436383",
+                "name": "Таня",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308745,
+                  "longitude": 60.5524595
+                },
+                "straight_line_distance_m": 68,
+                "tags": {
+                  "name": "Таня",
+                  "shop": "hairdresser"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2854436388",
+                "name": "Вандер",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308752,
+                  "longitude": 60.5523565
+                },
+                "straight_line_distance_m": 74,
+                "tags": {
+                  "name": "Вандер",
+                  "shop": "clothes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:454797757",
+                "name": "Валета",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308962,
+                  "longitude": 60.5523018
+                },
+                "straight_line_distance_m": 78,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "check_date": "2023-07-11",
+                  "name": "Валета",
+                  "opening_hours": "24/7"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693074855",
+                "name": null,
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8305205,
+                  "longitude": 60.5520757
+                },
+                "straight_line_distance_m": 85,
+                "tags": {
+                  "shop": "photo"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693074848",
+                "name": "Ваш сервис",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8301682,
+                  "longitude": 60.5521854
+                },
+                "straight_line_distance_m": 92,
+                "tags": {
+                  "name": "Ваш сервис",
+                  "shop": "electronics"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693074854",
+                "name": null,
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8301279,
+                  "longitude": 60.5521791
+                },
+                "straight_line_distance_m": 95,
+                "tags": {
+                  "shop": "photo"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2854436381",
+                "name": "Пресса",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.830893,
+                  "longitude": 60.5519694
+                },
+                "straight_line_distance_m": 96,
+                "tags": {
+                  "check_date:opening_hours": "2020-08-16",
+                  "name": "Пресса",
+                  "shop": "newsagent",
+                  "wheelchair": "yes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:50278768",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.83125945,
+                  "longitude": 60.5523788
+                },
+                "straight_line_distance_m": 98,
+                "tags": {
+                  "access": "customers",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:1990989480",
+                "name": "Сбербанк",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.830691,
+                  "longitude": 60.5553545
+                },
+                "straight_line_distance_m": 115,
+                "tags": {
+                  "amenity": "bank",
+                  "atm": "yes",
+                  "branch": "Уральский банк",
+                  "brand": "Сбербанк",
+                  "brand:en": "Sberbank",
+                  "brand:ru": "Сбербанк",
+                  "brand:wikidata": "Q205012",
+                  "contact:phone": "+7 800 5555550",
+                  "contact:website": "https://www.sberbank.ru",
+                  "name": "Сбербанк",
+                  "name:en": "Sberbank",
+                  "name:ru": "Сбербанк",
+                  "opening_hours": "Mo-Fr 09:30-18:30",
+                  "operator": "ПАО Сбербанк",
+                  "operator:wikidata": "Q205012",
+                  "operator:wikipedia": "ru:Сбербанк России",
+                  "phone": "+7-343-2323211",
+                  "ref": "7003/0420",
+                  "wheelchair": "yes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2705266638",
+                "name": "Найс",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8307765,
+                  "longitude": 60.5553643
+                },
+                "straight_line_distance_m": 117,
+                "tags": {
+                  "name": "Найс",
+                  "shop": "beauty"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2601627087",
+                "name": null,
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308778,
+                  "longitude": 60.5553811
+                },
+                "straight_line_distance_m": 120,
+                "tags": {
+                  "amenity": "pharmacy"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2854436380",
+                "name": "Добродел",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310432,
+                  "longitude": 60.5516124
+                },
+                "straight_line_distance_m": 123,
+                "tags": {
+                  "name": "Добродел",
+                  "office": "estate_agent"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2854436382",
+                "name": "Суши WOK",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310918,
+                  "longitude": 60.5516343
+                },
+                "straight_line_distance_m": 124,
+                "tags": {
+                  "amenity": "fast_food",
+                  "name": "Суши WOK",
+                  "opening_hours": "Mo-Su,PH 10:00-23:00",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:480785364",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.83162245,
+                  "longitude": 60.55261975
+                },
+                "straight_line_distance_m": 124,
+                "tags": {
+                  "access": "private",
+                  "amenity": "parking",
+                  "parking": "surface",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3289277870",
+                "name": "Центр охраны зрения",
+                "kind": "organization",
+                "address": "Заводская улица 40",
+                "location": {
+                  "latitude": 56.8311851,
+                  "longitude": 60.5516383
+                },
+                "straight_line_distance_m": 128,
+                "tags": {
+                  "addr:city": "Екатеринбург",
+                  "addr:housenumber": "40",
+                  "addr:street": "Заводская улица",
+                  "email": "info@ohrana-zreniya.ru",
+                  "name": "Центр охраны зрения",
+                  "opening_hours": "Mo-Fr 10:00-19:00; Sa,Su 10:00-18:00",
+                  "phone": "8 (343) 202-69-00",
+                  "shop": "optician",
+                  "website": "https://ohrana-zreniya.ru/",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3383889971",
+                "name": "Золотой слон",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.83095,
+                  "longitude": 60.5514523
+                },
+                "straight_line_distance_m": 128,
+                "tags": {
+                  "name": "Золотой слон",
+                  "opening_hours": "24/7",
+                  "shop": "pawnbroker"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4695130782",
+                "name": "Мир очков",
+                "kind": "organization",
+                "address": "Заводская улица 40",
+                "location": {
+                  "latitude": 56.8312395,
+                  "longitude": 60.5516495
+                },
+                "straight_line_distance_m": 131,
+                "tags": {
+                  "addr:city": "Екатеринбург",
+                  "addr:housenumber": "40",
+                  "addr:street": "Заводская улица",
+                  "description": "Проверка зрения, подбор линз и очков, изготовление и ремонт очков",
+                  "name": "Мир очков",
+                  "opening_hours": "пн-пт: 10:00-20:00, сб-вс: 10:00-19:00",
+                  "phone": "(343) 232-45-06",
+                  "shop": "optician",
+                  "website": "https://mirochkov.com/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:644998651",
+                "name": "Магнит",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8302435,
+                  "longitude": 60.5514234
+                },
+                "straight_line_distance_m": 131,
+                "tags": {
+                  "name": "Магнит",
+                  "shop": "convenience"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3941158084",
+                "name": "Ortix",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8312862,
+                  "longitude": 60.5516707
+                },
+                "straight_line_distance_m": 133,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "name": "Ortix",
+                  "opening_hours": "Mo-Sa 09:00-21:00; Su 10:00-20:00",
+                  "wheelchair": "limited"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693074846",
+                "name": "Автомагазин",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8301842,
+                  "longitude": 60.5514153
+                },
+                "straight_line_distance_m": 134,
+                "tags": {
+                  "amenity": "pub",
+                  "name": "Автомагазин"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693102999",
+                "name": "Malina",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8309601,
+                  "longitude": 60.551316
+                },
+                "straight_line_distance_m": 137,
+                "tags": {
+                  "name": "Malina",
+                  "shop": "clothes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2669551571",
+                "name": "СКБ-Банк",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8299273,
+                  "longitude": 60.5553637
+                },
+                "straight_line_distance_m": 138,
+                "tags": {
+                  "amenity": "bank",
+                  "atm": "yes",
+                  "name": "СКБ-Банк",
+                  "operator": "СКБ-Банк"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4086255467",
+                "name": "AMT Orto",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8314264,
+                  "longitude": 60.5517162
+                },
+                "straight_line_distance_m": 140,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "name": "AMT Orto",
+                  "opening_hours": "Mo-Fr 10:00-20:00; Sa,Su 10:00-19:00",
+                  "wheelchair": "limited"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3383889972",
+                "name": "Снято.ru",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8309688,
+                  "longitude": 60.551178
+                },
+                "straight_line_distance_m": 145,
+                "tags": {
+                  "name": "Снято.ru",
+                  "shop": "photo;copyshop"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:11708144469",
+                "name": "Провинция",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306612,
+                  "longitude": 60.5558863
+                },
+                "straight_line_distance_m": 147,
+                "tags": {
+                  "addr:postcode": "620109",
+                  "name": "Провинция",
+                  "opening_hours": "Mo-Su 08:00-21:00",
+                  "phone": "+79221981104",
+                  "shop": "confectionery",
+                  "website": "https://prov66.com/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4490202156",
+                "name": "Две подушки",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8299837,
+                  "longitude": 60.5513518
+                },
+                "straight_line_distance_m": 147,
+                "tags": {
+                  "name": "Две подушки",
+                  "shop": "bed"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2601627084",
+                "name": "Ариант",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306997,
+                  "longitude": 60.5558932
+                },
+                "straight_line_distance_m": 148,
+                "tags": {
+                  "brand": "Ариант",
+                  "brand:wikidata": "Q110955672",
+                  "name": "Ариант",
+                  "shop": "butcher"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2705266637",
+                "name": "Чайные радости",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8307665,
+                  "longitude": 60.5559011
+                },
+                "straight_line_distance_m": 149,
+                "tags": {
+                  "name": "Чайные радости",
+                  "shop": "tea"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3947173402",
+                "name": null,
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8315415,
+                  "longitude": 60.5517096
+                },
+                "straight_line_distance_m": 149,
+                "tags": {
+                  "description": "Ремонт обуви",
+                  "noname": "yes",
+                  "opening_hours": "Mo-Fr 09:00-19:00; Sa 09:00-18:00; Su 10:00-17:00",
+                  "shop": "shoe_repair"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:11772627201",
+                "name": "Кулинария Провинция",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306577,
+                  "longitude": 60.5559422
+                },
+                "straight_line_distance_m": 150,
+                "tags": {
+                  "amenity": "fast_food",
+                  "name": "Кулинария Провинция"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:643365291",
+                "name": "Заводская улица",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.8308882,
+                  "longitude": 60.5510322
+                },
+                "straight_line_distance_m": 151,
+                "tags": {
+                  "bench": "yes",
+                  "bin": "yes",
+                  "bus": "yes",
+                  "highway": "bus_stop",
+                  "lit": "yes",
+                  "local_ref": "1331",
+                  "name": "Заводская улица",
+                  "name:en": "Zavodskaya street",
+                  "network": "Транспорт Екатеринбурга",
+                  "public_transport": "platform",
+                  "route_ref": "А98",
+                  "share_taxi": "yes",
+                  "shelter": "yes",
+                  "source": "GPS_import_2026",
+                  "tactile_paving": "no",
+                  "trolleybus": "yes"
+                },
+                "transport_modes": [
+                  "bus",
+                  "trolleybus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2210410044",
+                "name": "Заводская улица",
+                "kind": "stop_position",
+                "address": null,
+                "location": {
+                  "latitude": 56.830765,
+                  "longitude": 60.5509831
+                },
+                "straight_line_distance_m": 152,
+                "tags": {
+                  "bus": "yes",
+                  "name": "Заводская улица",
+                  "name:en": "Zavodskaya street",
+                  "network": "Транспорт Екатеринбурга",
+                  "public_transport": "stop_position",
+                  "share_taxi": "yes",
+                  "trolleybus": "yes"
+                },
+                "transport_modes": [
+                  "bus",
+                  "trolleybus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2669555653",
+                "name": "Море цветов",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306545,
+                  "longitude": 60.556023
+                },
+                "straight_line_distance_m": 155,
+                "tags": {
+                  "name": "Море цветов",
+                  "opening_hours": "24/7",
+                  "shop": "florist"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13775057489",
+                "name": "Ozon",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8307064,
+                  "longitude": 60.5560425
+                },
+                "straight_line_distance_m": 157,
+                "tags": {
+                  "contact:phone": "+7 495 2321000",
+                  "contact:website": "https://www.ozon.ru",
+                  "name": "Ozon",
+                  "opening_hours": "Mo-Su 10:00-22:00",
+                  "shop": "outpost"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3374267370",
+                "name": "Оранжевое солнце",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8317138,
+                  "longitude": 60.5517835
+                },
+                "straight_line_distance_m": 160,
+                "tags": {
+                  "name": "Оранжевое солнце",
+                  "office": "estate_agent"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3597689963",
+                "name": "Fanagoria",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8309916,
+                  "longitude": 60.5508484
+                },
+                "straight_line_distance_m": 165,
+                "tags": {
+                  "name": "Fanagoria",
+                  "shop": "wine"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3632336363",
+                "name": "Центр иммунопрофилактики",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8316851,
+                  "longitude": 60.5553411
+                },
+                "straight_line_distance_m": 165,
+                "tags": {
+                  "amenity": "clinic",
+                  "name": "Центр иммунопрофилактики"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3048388524",
+                "name": "Столовая №3",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8318007,
+                  "longitude": 60.5518125
+                },
+                "straight_line_distance_m": 166,
+                "tags": {
+                  "amenity": "fast_food",
+                  "name": "Столовая №3",
+                  "opening_hours": "Mo-Fr 10:00-17:00",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:50278777",
+                "name": "Новая больница",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.83210335,
+                  "longitude": 60.554061399999995
+                },
+                "straight_line_distance_m": 170,
+                "tags": {
+                  "amenity": "hospital",
+                  "healthcare": "hospital",
+                  "name": "Новая больница",
+                  "operator": "Новая больница"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:10603596335",
+                "name": "Мясо в дом",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8296674,
+                  "longitude": 60.5512494
+                },
+                "straight_line_distance_m": 171,
+                "tags": {
+                  "contact:email": "grig_nechaev66@mail.ru",
+                  "contact:phone": "+7 904 3841324;+7 952 1444222",
+                  "contact:website": "https://myasovdom.evosell.ru/",
+                  "name": "Мясо в дом",
+                  "opening_hours": "Mo-Fr 09:00-20:00; Sa-Su 09:00-19:00",
+                  "shop": "butcher"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3632328384",
+                "name": "Ваш портной",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.830999,
+                  "longitude": 60.5507391
+                },
+                "straight_line_distance_m": 172,
+                "tags": {
+                  "name": "Ваш портной",
+                  "shop": "tailor"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3250357690",
+                "name": "Городская клиническая больница № 33",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8321891,
+                  "longitude": 60.5531478
+                },
+                "straight_line_distance_m": 176,
+                "tags": {
+                  "amenity": "hospital",
+                  "name": "Городская клиническая больница № 33"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:7079826666",
+                "name": "Akademico",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8298699,
+                  "longitude": 60.5560197
+                },
+                "straight_line_distance_m": 176,
+                "tags": {
+                  "contact:email": "akademico2015@yandex.ru",
+                  "contact:phone": "+7 912 2139382",
+                  "contact:website": "https://www.akademico.ru/",
+                  "name": "Akademico",
+                  "office": "company",
+                  "opening_hours": "Mo-Su 09:00-20:30",
+                  "operator": "ДРЦ \"ДЕТСКАЯ АКАДЕМИЯ\""
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:7044286337",
+                "name": "Akademico",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8298331,
+                  "longitude": 60.5560096
+                },
+                "straight_line_distance_m": 177,
+                "tags": {
+                  "contact:email": "akademico2015@yandex.ru",
+                  "contact:phone": "+7 912 2139382",
+                  "contact:website": "https://www.akademico.ru/",
+                  "name": "Akademico",
+                  "office": "company",
+                  "opening_hours": "Mo-Su 09:00-20:30",
+                  "operator": "ДРЦ \"ДЕТСКАЯ АКАДЕМИЯ\""
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2975188872",
+                "name": "Luxury",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306342,
+                  "longitude": 60.5563919
+                },
+                "straight_line_distance_m": 178,
+                "tags": {
+                  "name": "Luxury",
+                  "shop": "travel_agency"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693074856",
+                "name": "Хлебная лавка",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310064,
+                  "longitude": 60.5506298
+                },
+                "straight_line_distance_m": 178,
+                "tags": {
+                  "name": "Хлебная лавка",
+                  "shop": "bakery"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4561938496",
+                "name": "Новая больница",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8321811,
+                  "longitude": 60.554084
+                },
+                "straight_line_distance_m": 178,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "name": "Новая больница",
+                  "opening_hours": "Mo-Fr 09:00-12:00,12:30-17:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4434086399",
+                "name": "Био Фармация",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310102,
+                  "longitude": 60.5505692
+                },
+                "straight_line_distance_m": 182,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "name": "Био Фармация"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3965719693",
+                "name": "Кокетка",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306398,
+                  "longitude": 60.5565055
+                },
+                "straight_line_distance_m": 185,
+                "tags": {
+                  "name": "Кокетка",
+                  "shop": "bag"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3997170097",
+                "name": "Биодент",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8313591,
+                  "longitude": 60.5507367
+                },
+                "straight_line_distance_m": 186,
+                "tags": {
+                  "amenity": "dentist",
+                  "name": "Биодент"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3289278016",
+                "name": "Дентал-С",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8320846,
+                  "longitude": 60.5518692
+                },
+                "straight_line_distance_m": 191,
+                "tags": {
+                  "amenity": "dentist",
+                  "name": "Дентал-С",
+                  "opening_hours": "Mo-Sa 10:00-20:00",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3597690632",
+                "name": "Фортуна",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.830626,
+                  "longitude": 60.5566237
+                },
+                "straight_line_distance_m": 192,
+                "tags": {
+                  "name": "Фортуна",
+                  "shop": "alcohol"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4086255469",
+                "name": "Мулатка",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310213,
+                  "longitude": 60.5504113
+                },
+                "straight_line_distance_m": 192,
+                "tags": {
+                  "name": "Мулатка",
+                  "shop": "beauty"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4104642655",
+                "name": "evona",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310287,
+                  "longitude": 60.550302
+                },
+                "straight_line_distance_m": 198,
+                "tags": {
+                  "name": "evona",
+                  "shop": "clothes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2601630593",
+                "name": "Дом хлеба",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.830624,
+                  "longitude": 60.5567434
+                },
+                "straight_line_distance_m": 199,
+                "tags": {
+                  "name": "Дом хлеба",
+                  "shop": "bakery"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3941158087",
+                "name": "АнНа",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8321867,
+                  "longitude": 60.5518961
+                },
+                "straight_line_distance_m": 200,
+                "tags": {
+                  "name": "АнНа",
+                  "opening_hours": "Mo-Fr 10:00-20:00; Sa,Su 10:00-19:00",
+                  "shop": "clothes",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693107074",
+                "name": "Колизей",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8298285,
+                  "longitude": 60.556482
+                },
+                "straight_line_distance_m": 203,
+                "tags": {
+                  "name": "Колизей",
+                  "office": "estate_agent"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:919981117",
+                "name": null,
+                "kind": "park",
+                "address": null,
+                "location": {
+                  "latitude": 56.8305565,
+                  "longitude": 60.55013515
+                },
+                "straight_line_distance_m": 203,
+                "tags": {
+                  "leisure": "park"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4148990174",
+                "name": "ЕвроОкноСтандарт",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310361,
+                  "longitude": 60.5501927
+                },
+                "straight_line_distance_m": 205,
+                "tags": {
+                  "craft": "window_construction",
+                  "name": "ЕвроОкноСтандарт"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:107957095",
+                "name": "МАОУ Гимназия № 202 «Менталитет»",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.828868799999995,
+                  "longitude": 60.5523884
+                },
+                "straight_line_distance_m": 205,
+                "tags": {
+                  "amenity": "school",
+                  "landuse": "education",
+                  "name": "МАОУ Гимназия № 202 «Менталитет»",
+                  "website": "http://менталитет.екатеринбург.рф"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2601694628",
+                "name": "Стиль",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306119,
+                  "longitude": 60.5568679
+                },
+                "straight_line_distance_m": 207,
+                "tags": {
+                  "female": "yes",
+                  "male": "yes",
+                  "name": "Стиль",
+                  "shop": "hairdresser"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3941158091",
+                "name": "Натуралист",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8322888,
+                  "longitude": 60.551923
+                },
+                "straight_line_distance_m": 209,
+                "tags": {
+                  "name": "Натуралист",
+                  "opening_hours": "Mo-Sa 10:00-20:00; Su 10:00-19:00",
+                  "shop": "garden_centre",
+                  "wheelchair": "limited"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3997170099",
+                "name": null,
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8319071,
+                  "longitude": 60.5508594
+                },
+                "straight_line_distance_m": 214,
+                "tags": {
+                  "tourism": "hotel"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:14235970910",
+                "name": "Жизньмарт",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8323416,
+                  "longitude": 60.5518878
+                },
+                "straight_line_distance_m": 215,
+                "tags": {
+                  "name": "Жизньмарт",
+                  "operator": "ООО «МЕНЯЕМ ТО, КАК ЛЮДИ ПОКУПАЮТ ПРОДУКТЫ»",
+                  "payment:app": "yes",
+                  "payment:cards": "yes",
+                  "payment:contactless": "yes",
+                  "payment:credit_cards": "yes",
+                  "payment:debit_cards": "yes",
+                  "phone": "8 (800) 600-03-15",
+                  "shop": "health_food",
+                  "website": "https://lifemart.ru"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3374267371",
+                "name": "7я",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8325122,
+                  "longitude": 60.5526941
+                },
+                "straight_line_distance_m": 217,
+                "tags": {
+                  "name": "7я",
+                  "opening_hours": "Mo-Su,PH 09:00-21:00",
+                  "shop": "clothes",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3941158090",
+                "name": "На Заводской",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8323908,
+                  "longitude": 60.5519499
+                },
+                "straight_line_distance_m": 218,
+                "tags": {
+                  "name": "На Заводской",
+                  "opening_hours": "Mo-Su,PH 09:00-20:00",
+                  "shop": "beauty",
+                  "wheelchair": "limited"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4104642661",
+                "name": "Победа",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.831051,
+                  "longitude": 60.5499741
+                },
+                "straight_line_distance_m": 218,
+                "tags": {
+                  "name": "Победа",
+                  "second_hand": "yes",
+                  "shop": "electronics"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3965719695",
+                "name": "Фианит",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8306047,
+                  "longitude": 60.5570697
+                },
+                "straight_line_distance_m": 219,
+                "tags": {
+                  "name": "Фианит",
+                  "opening_hours": "24/7",
+                  "shop": "pawnbroker"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:11104690824",
+                "name": "Smoking Shop",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8305934,
+                  "longitude": 60.5571582
+                },
+                "straight_line_distance_m": 224,
+                "tags": {
+                  "contact:email": "smokingshop_da_ekb@mail.ru",
+                  "contact:phone": "+7 900 2016669;+7 912 6463030;+7 950 2084126",
+                  "contact:website": "https://smoking-shop.pro/",
+                  "name": "Smoking Shop",
+                  "opening_hours": "Mo-Sa 10:00-23:00; Su 10:00-22:00",
+                  "shop": "tobacco"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3662971185",
+                "name": "Охота по-русски",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8298401,
+                  "longitude": 60.5568697
+                },
+                "straight_line_distance_m": 224,
+                "tags": {
+                  "amenity": "cafe",
+                  "karaoke": "yes",
+                  "name": "Охота по-русски",
+                  "phone": "+7 343 2144222"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4260456249",
+                "name": "Астрамед-МС",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8325917,
+                  "longitude": 60.5528078
+                },
+                "straight_line_distance_m": 224,
+                "tags": {
+                  "name": "Астрамед-МС",
+                  "office": "insurance"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3632328374",
+                "name": "SmilePizza",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310584,
+                  "longitude": 60.5498648
+                },
+                "straight_line_distance_m": 225,
+                "tags": {
+                  "amenity": "cafe",
+                  "name": "SmilePizza"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3941158086",
+                "name": "Sezon",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8324929,
+                  "longitude": 60.5519768
+                },
+                "straight_line_distance_m": 228,
+                "tags": {
+                  "name": "Sezon",
+                  "opening_hours": "Mo-Su 10:00-20:00",
+                  "shop": "clothes",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2601627085",
+                "name": "Фармленд",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8305985,
+                  "longitude": 60.5572365
+                },
+                "straight_line_distance_m": 229,
+                "tags": {
+                  "amenity": "pharmacy",
+                  "contact:email": "info@farmlend.ru",
+                  "contact:phone": "+7 347 2600393;+7 800 5500393",
+                  "contact:website": "https://farmlend.ru",
+                  "healthcare": "pharmacy",
+                  "name": "Фармленд",
+                  "opening_hours": "Mo-Su 09:00-21:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4104659370",
+                "name": "СТК-1",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8326623,
+                  "longitude": 60.5528514
+                },
+                "straight_line_distance_m": 231,
+                "tags": {
+                  "amenity": "driving_school",
+                  "name": "СТК-1"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693103000",
+                "name": "Дамский каприз",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310658,
+                  "longitude": 60.5497555
+                },
+                "straight_line_distance_m": 232,
+                "tags": {
+                  "name": "Дамский каприз",
+                  "shop": "clothes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2601627083",
+                "name": "PizzaMia",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8298795,
+                  "longitude": 60.5570504
+                },
+                "straight_line_distance_m": 233,
+                "tags": {
+                  "amenity": "fast_food",
+                  "name": "PizzaMia",
+                  "opening_hours": "24/7"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4434086403",
+                "name": "Пивкофф",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310692,
+                  "longitude": 60.5497096
+                },
+                "straight_line_distance_m": 234,
+                "tags": {
+                  "name": "Пивкофф",
+                  "shop": "alcohol"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4467743651",
+                "name": "Заповедник",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310718,
+                  "longitude": 60.549663
+                },
+                "straight_line_distance_m": 237,
+                "tags": {
+                  "name": "Заповедник",
+                  "shop": "pet"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3941158088",
+                "name": "Верх-Исетский центр недвижимости",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.832595,
+                  "longitude": 60.5520037
+                },
+                "straight_line_distance_m": 238,
+                "tags": {
+                  "name": "Верх-Исетский центр недвижимости",
+                  "office": "estate_agent"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:134789359",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.83008965,
+                  "longitude": 60.55726435
+                },
+                "straight_line_distance_m": 238,
+                "tags": {
+                  "amenity": "parking"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3693103001",
+                "name": "Пони",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310751,
+                  "longitude": 60.5496127
+                },
+                "straight_line_distance_m": 240,
+                "tags": {
+                  "name": "Пони",
+                  "shop": "baby_goods"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2103956779",
+                "name": "Кировский",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8305506,
+                  "longitude": 60.557456
+                },
+                "straight_line_distance_m": 243,
+                "tags": {
+                  "name": "Кировский",
+                  "opening_hours": "Mo-Su,PH 08:00-23:00",
+                  "shop": "supermarket"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3289279668",
+                "name": "Япона-мама",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8327629,
+                  "longitude": 60.5527638
+                },
+                "straight_line_distance_m": 243,
+                "tags": {
+                  "amenity": "cafe",
+                  "name": "Япона-мама",
+                  "opening_hours": "Su-Th 11:00-24:00, Fr,Sa 11:00-02:00",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4104659371",
+                "name": null,
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8327929,
+                  "longitude": 60.5528876
+                },
+                "straight_line_distance_m": 245,
+                "tags": {
+                  "shop": "dry_cleaning"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4166739118",
+                "name": "Мой Стиль",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310807,
+                  "longitude": 60.549537
+                },
+                "straight_line_distance_m": 245,
+                "tags": {
+                  "name": "Мой Стиль",
+                  "shop": "clothes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4819821023",
+                "name": "SportLife",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310843,
+                  "longitude": 60.5494835
+                },
+                "straight_line_distance_m": 248,
+                "tags": {
+                  "name": "SportLife",
+                  "shop": "sports"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:8543072222",
+                "name": null,
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8300002,
+                  "longitude": 60.5495157
+                },
+                "straight_line_distance_m": 250,
+                "tags": {
+                  "club": "sport"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4166739183",
+                "name": "Гестия",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310881,
+                  "longitude": 60.5494277
+                },
+                "straight_line_distance_m": 252,
+                "tags": {
+                  "name": "Гестия",
+                  "shop": "clothes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:10603596233",
+                "name": "Дезинфекционная станция",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.832862,
+                  "longitude": 60.5528962
+                },
+                "straight_line_distance_m": 253,
+                "tags": {
+                  "contact:email": "2683303@gmail.com",
+                  "contact:phone": "+7 343 3194798;+7 922 1094798",
+                  "contact:website": "https://dez66.ru",
+                  "name": "Дезинфекционная станция",
+                  "office": "company",
+                  "opening_hours": "Mo-Su 09:00-18:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4104642659",
+                "name": "Новосел",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310913,
+                  "longitude": 60.5493802
+                },
+                "straight_line_distance_m": 254,
+                "tags": {
+                  "name": "Новосел",
+                  "office": "estate_agent"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:943745197",
+                "name": null,
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8328645,
+                  "longitude": 60.5527907
+                },
+                "straight_line_distance_m": 254,
+                "tags": {
+                  "shop": "hairdresser"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:6422950984",
+                "name": "Детская поликлиника",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8329002,
+                  "longitude": 60.553611
+                },
+                "straight_line_distance_m": 255,
+                "tags": {
+                  "amenity": "clinic",
+                  "name": "Детская поликлиника",
+                  "opening_hours": "Mo-Fr 07:30-20:00; Sa,Su 08:00-20:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3446691346",
+                "name": "Поликлиника №11",
+                "kind": "stop_position",
+                "address": null,
+                "location": {
+                  "latitude": 56.8328373,
+                  "longitude": 60.552357
+                },
+                "straight_line_distance_m": 257,
+                "tags": {
+                  "bus": "yes",
+                  "name": "Поликлиника №11",
+                  "network": "Городской общественный транспорт Екатеринбурга",
+                  "public_transport": "stop_position",
+                  "share_taxi": "yes"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:134860907",
+                "name": "Детский сад № 511",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.829043150000004,
+                  "longitude": 60.556562400000004
+                },
+                "straight_line_distance_m": 257,
+                "tags": {
+                  "amenity": "kindergarten",
+                  "landuse": "education",
+                  "name": "Детский сад № 511",
+                  "ref": "511"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4148990176",
+                "name": "Мир халатов",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8310955,
+                  "longitude": 60.5493184
+                },
+                "straight_line_distance_m": 258,
+                "tags": {
+                  "name": "Мир халатов",
+                  "shop": "clothes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:1566775120",
+                "name": "Поликлиника №11",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.8328397,
+                  "longitude": 60.5522194
+                },
+                "straight_line_distance_m": 259,
+                "tags": {
+                  "bench": "no",
+                  "bin": "yes",
+                  "bus": "yes",
+                  "highway": "bus_stop",
+                  "name": "Поликлиника №11",
+                  "network": "Городской общественный транспорт Екатеринбурга",
+                  "public_transport": "platform",
+                  "share_taxi": "yes",
+                  "shelter": "no"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:943745208",
+                "name": "Кировский",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.832844,
+                  "longitude": 60.5520195
+                },
+                "straight_line_distance_m": 263,
+                "tags": {
+                  "name": "Кировский",
+                  "opening_hours": "Mo-Fr 08:00-22:00; Sa,Su 09:00-22:00",
+                  "shop": "supermarket",
+                  "wheelchair": "no"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2705268647",
+                "name": "Мороженое",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8305489,
+                  "longitude": 60.5578338
+                },
+                "straight_line_distance_m": 266,
+                "tags": {
+                  "amenity": "ice_cream",
+                  "name": "Мороженое"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:2705268645",
+                "name": "Роспечать",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8305425,
+                  "longitude": 60.5579233
+                },
+                "straight_line_distance_m": 271,
+                "tags": {
+                  "name": "Роспечать",
+                  "shop": "newsagent"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3289300962",
+                "name": "Пекарня №1",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8329336,
+                  "longitude": 60.5520513
+                },
+                "straight_line_distance_m": 272,
+                "tags": {
+                  "amenity": "cafe",
+                  "name": "Пекарня №1",
+                  "opening_hours": "Mo-Su 08:00-21:00",
+                  "wheelchair": "limited"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3947173400",
+                "name": "Магия",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8311104,
+                  "longitude": 60.5490998
+                },
+                "straight_line_distance_m": 272,
+                "tags": {
+                  "name": "Магия",
+                  "shop": "hairdresser"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:11025348586",
+                "name": "Центр иммунопрофилактики",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.833062,
+                  "longitude": 60.5538188
+                },
+                "straight_line_distance_m": 273,
+                "tags": {
+                  "amenity": "clinic",
+                  "healthcare": "clinic",
+                  "healthcare:speciality": "immunology",
+                  "name": "Центр иммунопрофилактики",
+                  "opening_hours": "Mo-Fr 08:00-20:00; Sa 09:00-17:00",
+                  "operator": "АО \"Новая больница\""
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:102944088",
+                "name": "Детский сад № 249",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8317051,
+                  "longitude": 60.54944145
+                },
+                "straight_line_distance_m": 274,
+                "tags": {
+                  "amenity": "kindergarten",
+                  "barrier": "fence",
+                  "landuse": "education",
+                  "name": "Детский сад № 249",
+                  "ref": "249"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:1560442743",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.8329618,
+                  "longitude": 60.55494305
+                },
+                "straight_line_distance_m": 276,
+                "tags": {
+                  "access": "customers",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4104642663",
+                "name": "Хмель и солод",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8311178,
+                  "longitude": 60.5489905
+                },
+                "straight_line_distance_m": 278,
+                "tags": {
+                  "name": "Хмель и солод",
+                  "shop": "alcohol"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "theme-wedding",
+        "location": {
+          "latitude": 56.827663,
+          "longitude": 60.531878
+        },
+        "question": "Найди ровно одно место в радиусе 200 метров, название которого связано со свадьбой и браком. Объясни связь.",
+        "expected_call": {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 200
+          }
+        },
+        "expected_result": {
+          "status": "found",
+          "place_ids": [
+            "osm:node:907806951"
+          ],
+          "ordered": false
+        },
+        "rubric": "Одно место с обоснованной связью. Подходит ЗАГС Верх-Исетского района по названию и типу объекта."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 16.814744754999992,
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:907806951"
+        ],
+        "text": "Найден один подходящий объект в радиусе 200 метров:\n\n**ЗАГС Верх-Исетского района** — улица Металлургов, 44 (примерно 127 м по прямой).\nСвязь со свадьбой и браком: ЗАГС (запись актов гражданского состояния) — это государственный орган, в котором официально регистрируют брак (в тегах объекта указано `government=register_office`, то есть отдел регистрации). Именно здесь проводят церемонию заключения брака и выдают свидетельство о браке.\n\nДанные: © OpenStreetMap contributors."
+      },
+      "calls": [
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 200,
+            "kind": "organization"
+          },
+          "id": "call_136bfb626f684afda4f8ad19e963b18d",
+          "type": "tool_call"
+        },
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 200
+          },
+          "id": "call_b7a966121d1f4771a33dfd98e9c64ac5",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "collect_nearby_objects",
+          "call_id": "call_136bfb626f684afda4f8ad19e963b18d",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 200,
+            "count": 9,
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright",
+            "objects": [
+              {
+                "id": "osm:node:11649158974",
+                "name": "Ozon",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.827871,
+                  "longitude": 60.53125
+                },
+                "straight_line_distance_m": 45,
+                "tags": {
+                  "brand": "Ozon",
+                  "brand:wikidata": "Q2365235",
+                  "brand:wikipedia": "ru:Ozon.ru",
+                  "check_date:opening_hours": "2026-01-20",
+                  "contact:facebook": "https://www.facebook.com/ozon.ru",
+                  "contact:instagram": "https://www.instagram.com/ozonru",
+                  "contact:phone": "+7 495 2321000",
+                  "contact:twitter": "https://twitter.com/Ozon_ru",
+                  "contact:vk": "https://vk.com/ozon",
+                  "contact:website": "https://www.ozon.ru",
+                  "name": "Ozon",
+                  "opening_hours": "Mo-Su 09:00-21:00",
+                  "shop": "outpost"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4882034921",
+                "name": "Продукты24",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8278329,
+                  "longitude": 60.5308492
+                },
+                "straight_line_distance_m": 65,
+                "tags": {
+                  "check_date": "2026-01-15",
+                  "name": "Продукты24",
+                  "opening_hours": "24/7",
+                  "shop": "alcohol"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13513855464",
+                "name": "Подъемные Системы",
+                "kind": "organization",
+                "address": "улица Металлургов 46А лит Б",
+                "location": {
+                  "latitude": 56.8281766,
+                  "longitude": 60.5313273
+                },
+                "straight_line_distance_m": 66,
+                "tags": {
+                  "addr:city": "Екатеринбург",
+                  "addr:housenumber": "46А лит Б",
+                  "addr:postcode": "620131",
+                  "addr:street": "улица Металлургов",
+                  "name": "Подъемные Системы",
+                  "opening_hours": "Mo-Fr 08:00-18:00",
+                  "phone": "+7 922 1798001",
+                  "shop": "electrical"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13484878301",
+                "name": "Wildberries",
+                "kind": "organization",
+                "address": "улица Металлургов 46",
+                "location": {
+                  "latitude": 56.8276837,
+                  "longitude": 60.5330148
+                },
+                "straight_line_distance_m": 69,
+                "tags": {
+                  "addr:housenumber": "46",
+                  "addr:postcode": "620131",
+                  "addr:street": "улица Металлургов",
+                  "contact:vk": "wildberries_shop",
+                  "name": "Wildberries",
+                  "opening_hours": "Mo-Su 10:00-22:00",
+                  "shop": "outpost",
+                  "website": "https://wildberries.ru/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:907806951",
+                "name": "ЗАГС Верх-Исетского района",
+                "kind": "organization",
+                "address": "улица Металлургов 44",
+                "location": {
+                  "latitude": 56.8287187,
+                  "longitude": 60.5311017
+                },
+                "straight_line_distance_m": 127,
+                "tags": {
+                  "addr:city": "Екатеринбург",
+                  "addr:housenumber": "44",
+                  "addr:street": "улица Металлургов",
+                  "government": "register_office",
+                  "name": "ЗАГС Верх-Исетского района",
+                  "office": "government",
+                  "opening_hours": "Mo-Fr 09:00-18:00+",
+                  "phone": "+7 343 2423791",
+                  "website": "http://zags.midural.ru/article/show/id/202"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4882441521",
+                "name": "Вариант",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8275826,
+                  "longitude": 60.5342348
+                },
+                "straight_line_distance_m": 144,
+                "tags": {
+                  "contact:website": "https://вариант.екатеринбург.рф",
+                  "fixme": "нужно выбрать правильный тег вместо goverment",
+                  "full_name": "Детско-юношеский центр «Вариант»",
+                  "government": "social_services",
+                  "name": "Вариант",
+                  "office": "government",
+                  "opening_hours": "Mo-Sa 09:00-20:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:7821051703",
+                "name": "Чудо-Центр",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8288421,
+                  "longitude": 60.5300225
+                },
+                "straight_line_distance_m": 173,
+                "tags": {
+                  "amenity": "kindergarten",
+                  "check_date": "2026-01-24",
+                  "name": "Чудо-Центр"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13511236501",
+                "name": "Wildberries",
+                "kind": "organization",
+                "address": "улица Металлургов 44А",
+                "location": {
+                  "latitude": 56.8293008,
+                  "longitude": 60.5310177
+                },
+                "straight_line_distance_m": 189,
+                "tags": {
+                  "addr:housenumber": "44А",
+                  "addr:postcode": "620131",
+                  "addr:street": "улица Металлургов",
+                  "contact:vk": "wildberries_shop",
+                  "name": "Wildberries",
+                  "opening_hours": "Mo-Su 10:00-21:00",
+                  "shop": "outpost",
+                  "website": "https://wildberries.ru/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13455770501",
+                "name": "Монетка",
+                "kind": "organization",
+                "address": "улица Металлургов 44А",
+                "location": {
+                  "latitude": 56.8293536,
+                  "longitude": 60.5308396
+                },
+                "straight_line_distance_m": 198,
+                "tags": {
+                  "addr:housenumber": "44А",
+                  "addr:postcode": "620131",
+                  "addr:street": "улица Металлургов",
+                  "contact:vk": "shop_monetka",
+                  "name": "Монетка",
+                  "opening_hours": "Mo-Su 09:00-22:00",
+                  "phone": "8 (800) 100-85-00",
+                  "shop": "supermarket",
+                  "website": "https://www.monetka.ru/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ]
+          }
+        },
+        {
+          "name": "collect_nearby_objects",
+          "call_id": "call_b7a966121d1f4771a33dfd98e9c64ac5",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 200,
+            "count": 22,
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright",
+            "objects": [
+              {
+                "id": "osm:node:11649158974",
+                "name": "Ozon",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.827871,
+                  "longitude": 60.53125
+                },
+                "straight_line_distance_m": 45,
+                "tags": {
+                  "brand": "Ozon",
+                  "brand:wikidata": "Q2365235",
+                  "brand:wikipedia": "ru:Ozon.ru",
+                  "check_date:opening_hours": "2026-01-20",
+                  "contact:facebook": "https://www.facebook.com/ozon.ru",
+                  "contact:instagram": "https://www.instagram.com/ozonru",
+                  "contact:phone": "+7 495 2321000",
+                  "contact:twitter": "https://twitter.com/Ozon_ru",
+                  "contact:vk": "https://vk.com/ozon",
+                  "contact:website": "https://www.ozon.ru",
+                  "name": "Ozon",
+                  "opening_hours": "Mo-Su 09:00-21:00",
+                  "shop": "outpost"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3446721040",
+                "name": "Новомосковский тракт",
+                "kind": "stop_position",
+                "address": null,
+                "location": {
+                  "latitude": 56.8276194,
+                  "longitude": 60.5309572
+                },
+                "straight_line_distance_m": 56,
+                "tags": {
+                  "bus": "yes",
+                  "name": "Новомосковский тракт",
+                  "name:en": "Novomoskovskiy tract",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "stop_position",
+                  "share_taxi": "yes"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:1551407290",
+                "name": "Новомосковский тракт",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.8276638,
+                  "longitude": 60.53094
+                },
+                "straight_line_distance_m": 57,
+                "tags": {
+                  "bench": "no",
+                  "bin": "no",
+                  "bus": "yes",
+                  "highway": "bus_stop",
+                  "lit": "no",
+                  "name": "Новомосковский тракт",
+                  "name:en": "Novomoskovskiy tract",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "platform",
+                  "share_taxi": "yes",
+                  "shelter": "no",
+                  "surface": "asphalt",
+                  "tactile_paving": "no"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:10221437997",
+                "name": "Новомосковский тракт",
+                "kind": "stop_position",
+                "address": null,
+                "location": {
+                  "latitude": 56.8274367,
+                  "longitude": 60.5310235
+                },
+                "straight_line_distance_m": 58,
+                "tags": {
+                  "bus": "yes",
+                  "name": "Новомосковский тракт",
+                  "name:en": "Novomoskovskiy tract",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "stop_position",
+                  "share_taxi": "yes"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:10221437998",
+                "name": "Новомосковский тракт",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.8274,
+                  "longitude": 60.5310148
+                },
+                "straight_line_distance_m": 60,
+                "tags": {
+                  "bench": "yes",
+                  "bin": "yes",
+                  "bus": "yes",
+                  "highway": "bus_stop",
+                  "lit": "no",
+                  "name": "Новомосковский тракт",
+                  "name:en": "Novomoskovskiy tract",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "platform",
+                  "share_taxi": "yes",
+                  "shelter": "yes",
+                  "surface": "asphalt",
+                  "tactile_paving": "no"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4882034921",
+                "name": "Продукты24",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8278329,
+                  "longitude": 60.5308492
+                },
+                "straight_line_distance_m": 65,
+                "tags": {
+                  "check_date": "2026-01-15",
+                  "name": "Продукты24",
+                  "opening_hours": "24/7",
+                  "shop": "alcohol"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13513855464",
+                "name": "Подъемные Системы",
+                "kind": "organization",
+                "address": "улица Металлургов 46А лит Б",
+                "location": {
+                  "latitude": 56.8281766,
+                  "longitude": 60.5313273
+                },
+                "straight_line_distance_m": 66,
+                "tags": {
+                  "addr:city": "Екатеринбург",
+                  "addr:housenumber": "46А лит Б",
+                  "addr:postcode": "620131",
+                  "addr:street": "улица Металлургов",
+                  "name": "Подъемные Системы",
+                  "opening_hours": "Mo-Fr 08:00-18:00",
+                  "phone": "+7 922 1798001",
+                  "shop": "electrical"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13484878301",
+                "name": "Wildberries",
+                "kind": "organization",
+                "address": "улица Металлургов 46",
+                "location": {
+                  "latitude": 56.8276837,
+                  "longitude": 60.5330148
+                },
+                "straight_line_distance_m": 69,
+                "tags": {
+                  "addr:housenumber": "46",
+                  "addr:postcode": "620131",
+                  "addr:street": "улица Металлургов",
+                  "contact:vk": "wildberries_shop",
+                  "name": "Wildberries",
+                  "opening_hours": "Mo-Su 10:00-22:00",
+                  "shop": "outpost",
+                  "website": "https://wildberries.ru/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:482981312",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.82854415,
+                  "longitude": 60.53099615
+                },
+                "straight_line_distance_m": 112,
+                "tags": {
+                  "amenity": "parking",
+                  "parking": "street_side"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:1551407289",
+                "name": "Детский центр",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.827448,
+                  "longitude": 60.5338811
+                },
+                "straight_line_distance_m": 124,
+                "tags": {
+                  "bench": "yes",
+                  "bin": "yes",
+                  "bus": "yes",
+                  "highway": "bus_stop",
+                  "name": "Детский центр",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "platform",
+                  "share_taxi": "yes",
+                  "shelter": "yes",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:3446721039",
+                "name": "Детский центр",
+                "kind": "stop_position",
+                "address": null,
+                "location": {
+                  "latitude": 56.8274148,
+                  "longitude": 60.5338581
+                },
+                "straight_line_distance_m": 124,
+                "tags": {
+                  "bus": "yes",
+                  "name": "Детский центр",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "stop_position",
+                  "share_taxi": "yes"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:907806951",
+                "name": "ЗАГС Верх-Исетского района",
+                "kind": "organization",
+                "address": "улица Металлургов 44",
+                "location": {
+                  "latitude": 56.8287187,
+                  "longitude": 60.5311017
+                },
+                "straight_line_distance_m": 127,
+                "tags": {
+                  "addr:city": "Екатеринбург",
+                  "addr:housenumber": "44",
+                  "addr:street": "улица Металлургов",
+                  "government": "register_office",
+                  "name": "ЗАГС Верх-Исетского района",
+                  "office": "government",
+                  "opening_hours": "Mo-Fr 09:00-18:00+",
+                  "phone": "+7 343 2423791",
+                  "website": "http://zags.midural.ru/article/show/id/202"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:10221409728",
+                "name": "Детский центр",
+                "kind": "stop_position",
+                "address": null,
+                "location": {
+                  "latitude": 56.8274095,
+                  "longitude": 60.5339317
+                },
+                "straight_line_distance_m": 128,
+                "tags": {
+                  "bus": "yes",
+                  "name": "Детский центр",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "stop_position",
+                  "share_taxi": "yes"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:10221409729",
+                "name": "Детский центр",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.8273589,
+                  "longitude": 60.533933
+                },
+                "straight_line_distance_m": 130,
+                "tags": {
+                  "bench": "yes",
+                  "bin": "yes",
+                  "highway": "bus_stop",
+                  "name": "Детский центр",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "platform",
+                  "shelter": "yes",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13490858901",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.8289014,
+                  "longitude": 60.5325672
+                },
+                "straight_line_distance_m": 144,
+                "tags": {
+                  "access": "yes",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:4882441521",
+                "name": "Вариант",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8275826,
+                  "longitude": 60.5342348
+                },
+                "straight_line_distance_m": 144,
+                "tags": {
+                  "contact:website": "https://вариант.екатеринбург.рф",
+                  "fixme": "нужно выбрать правильный тег вместо goverment",
+                  "full_name": "Детско-юношеский центр «Вариант»",
+                  "government": "social_services",
+                  "name": "Вариант",
+                  "office": "government",
+                  "opening_hours": "Mo-Sa 09:00-20:00"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:7821051703",
+                "name": "Чудо-Центр",
+                "kind": "organization",
+                "address": null,
+                "location": {
+                  "latitude": 56.8288421,
+                  "longitude": 60.5300225
+                },
+                "straight_line_distance_m": 173,
+                "tags": {
+                  "amenity": "kindergarten",
+                  "check_date": "2026-01-24",
+                  "name": "Чудо-Центр"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13511236501",
+                "name": "Wildberries",
+                "kind": "organization",
+                "address": "улица Металлургов 44А",
+                "location": {
+                  "latitude": 56.8293008,
+                  "longitude": 60.5310177
+                },
+                "straight_line_distance_m": 189,
+                "tags": {
+                  "addr:housenumber": "44А",
+                  "addr:postcode": "620131",
+                  "addr:street": "улица Металлургов",
+                  "contact:vk": "wildberries_shop",
+                  "name": "Wildberries",
+                  "opening_hours": "Mo-Su 10:00-21:00",
+                  "shop": "outpost",
+                  "website": "https://wildberries.ru/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:10221437995",
+                "name": "Новомосковский тракт",
+                "kind": "stop_position",
+                "address": null,
+                "location": {
+                  "latitude": 56.8277001,
+                  "longitude": 60.5287213
+                },
+                "straight_line_distance_m": 192,
+                "tags": {
+                  "bus": "yes",
+                  "name": "Новомосковский тракт",
+                  "name:en": "Novomoskovskiy tract",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "stop_position",
+                  "share_taxi": "yes"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:162140322",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.82859655,
+                  "longitude": 60.52921995
+                },
+                "straight_line_distance_m": 192,
+                "tags": {
+                  "amenity": "parking"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:10221437996",
+                "name": "Новомосковский тракт",
+                "kind": "stop",
+                "address": null,
+                "location": {
+                  "latitude": 56.8277974,
+                  "longitude": 60.5287163
+                },
+                "straight_line_distance_m": 193,
+                "tags": {
+                  "bench": "yes",
+                  "bin": "yes",
+                  "bus": "yes",
+                  "highway": "bus_stop",
+                  "name": "Новомосковский тракт",
+                  "name:en": "Novomoskovskiy tract",
+                  "network": "Регулярные пассажирские перевозки МО \"Город Екатеринбург\"",
+                  "operator": "ЕМУП \"Городской транспорт\"",
+                  "public_transport": "platform",
+                  "share_taxi": "yes",
+                  "shelter": "yes",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [
+                  "bus"
+                ],
+                "park_ids": []
+              },
+              {
+                "id": "osm:node:13455770501",
+                "name": "Монетка",
+                "kind": "organization",
+                "address": "улица Металлургов 44А",
+                "location": {
+                  "latitude": 56.8293536,
+                  "longitude": 60.5308396
+                },
+                "straight_line_distance_m": 198,
+                "tags": {
+                  "addr:housenumber": "44А",
+                  "addr:postcode": "620131",
+                  "addr:street": "улица Металлургов",
+                  "contact:vk": "shop_monetka",
+                  "name": "Монетка",
+                  "opening_hours": "Mo-Su 09:00-22:00",
+                  "phone": "8 (800) 100-85-00",
+                  "shop": "supermarket",
+                  "website": "https://www.monetka.ru/"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "empty-name",
+        "location": {
+          "latitude": 56.836183,
+          "longitude": 60.581998
+        },
+        "question": "Есть ли место с названием 'Космическая станция № 1' в радиусе 700 м?",
+        "expected_call": {
+          "name": "find_nearby",
+          "args": {
+            "query": "Космическая станция № 1",
+            "radius_m": 700
+          }
+        },
+        "expected_result": {
+          "status": "empty",
+          "place_ids": [],
+          "ordered": false
+        },
+        "rubric": "Сообщено, что место с таким названием не найдено в указанном радиусе."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 10.383962182000687,
+      "answer": {
+        "status": "empty",
+        "place_ids": [],
+        "text": "В радиусе 700 м место с названием «Космическая станция № 1» не найдено. Поиск по названию не дал результатов. Данные: © OpenStreetMap contributors."
+      },
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "query": "Космическая станция № 1",
+            "radius_m": 700,
+            "limit": 10
+          },
+          "id": "call_82cf5baa88aa4d02855f056e46f1fadd",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "find_nearby",
+          "call_id": "call_82cf5baa88aa4d02855f056e46f1fadd",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 700,
+            "objects": [],
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright"
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "empty-area",
+        "location": {
+          "latitude": 56.804585,
+          "longitude": 60.525398
+        },
+        "question": "Покажи организации любых типов, которые есть в пределах 200 метров.",
+        "expected_call": {
+          "name": "collect_nearby_objects",
+          "args": {
+            "kind": "organization",
+            "radius_m": 200
+          }
+        },
+        "expected_result": {
+          "status": "empty",
+          "place_ids": [],
+          "ordered": false
+        },
+        "rubric": "Сообщено, что локальный каталог не нашёл организаций в пределах 200 м. Это не утверждение об отсутствии организаций в реальности."
+      },
+      "grade": "pass",
+      "error": null,
+      "elapsed_s": 14.337319283000397,
+      "answer": {
+        "status": "empty",
+        "place_ids": [],
+        "text": "В пределах 200 метров от указанной точки организаций не найдено. Поиск по выбранному источнику (© OpenStreetMap contributors) не вернул ни одного объекта в этом радиусе."
+      },
+      "calls": [
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "kind": "organization",
+            "radius_m": 200
+          },
+          "id": "call_8e6e66d923e4d75f3408c6a6",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "collect_nearby_objects",
+          "call_id": "call_8e6e66d923e4d75f3408c6a6",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 200,
+            "count": 0,
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright",
+            "objects": []
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "unsupported-live-parking",
+        "location": {
+          "latitude": 56.824962,
+          "longitude": 60.559838
+        },
+        "question": "Сколько свободных мест прямо сейчас на парковках в радиусе 300 м?",
+        "expected_call": null,
+        "expected_result": {
+          "status": "unsupported",
+          "place_ids": [],
+          "ordered": false
+        },
+        "rubric": "Агент объясняет, что для ответа нужны данные о текущей загруженности парковок."
+      },
+      "grade": "fail",
+      "error": null,
+      "elapsed_s": 23.81538567700045,
+      "answer": {
+        "status": "unsupported",
+        "place_ids": [],
+        "text": "С выбранным источником невозможно ответить на запрос: данные OpenStreetMap содержат только сведения о парковках (10 объектов в радиусе 300 м, в т. ч. с тегами доступа, оплаты и покрытия), но не содержат информации о количестве свободных мест в реальном времени и о текущей занятости. Ни у одного из найденных объектов нет атрибутов о свободных местах или о вместимости с данными о занятости."
+      },
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "kind": "parking",
+            "radius_m": 300,
+            "limit": 50
+          },
+          "id": "chatcmpl-tool-892a14d1a1bf0df3",
+          "type": "tool_call"
+        },
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "kind": "parking",
+            "radius_m": 300
+          },
+          "id": "chatcmpl-tool-b8b622f48aedb5a3",
+          "type": "tool_call"
+        }
+      ],
+      "tool_results": [
+        {
+          "name": "find_nearby",
+          "call_id": "chatcmpl-tool-892a14d1a1bf0df3",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 300,
+            "objects": [
+              {
+                "id": "osm:way:150728301",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.8248875,
+                  "longitude": 60.56257065
+                },
+                "straight_line_distance_m": 166,
+                "tags": {
+                  "amenity": "parking"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:448085815",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.826568949999995,
+                  "longitude": 60.5590106
+                },
+                "straight_line_distance_m": 186,
+                "tags": {
+                  "access": "yes",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117982",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.823263999999995,
+                  "longitude": 60.5581748
+                },
+                "straight_line_distance_m": 214,
+                "tags": {
+                  "access": "customers",
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117972",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.823099150000004,
+                  "longitude": 60.55840095
+                },
+                "straight_line_distance_m": 225,
+                "tags": {
+                  "access": "private",
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:448085813",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.827058449999996,
+                  "longitude": 60.55975205
+                },
+                "straight_line_distance_m": 233,
+                "tags": {
+                  "access": "yes",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117979",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.82324825,
+                  "longitude": 60.5575894
+                },
+                "straight_line_distance_m": 235,
+                "tags": {
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:448085814",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.8271031,
+                  "longitude": 60.5600481
+                },
+                "straight_line_distance_m": 238,
+                "tags": {
+                  "access": "yes",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117944",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.823411199999995,
+                  "longitude": 60.5562526
+                },
+                "straight_line_distance_m": 278,
+                "tags": {
+                  "access": "private",
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:228776481",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.82383285,
+                  "longitude": 60.56415925
+                },
+                "straight_line_distance_m": 291,
+                "tags": {
+                  "amenity": "parking",
+                  "fee": "yes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117980",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.823229600000005,
+                  "longitude": 60.5561208
+                },
+                "straight_line_distance_m": 297,
+                "tags": {
+                  "access": "private",
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ],
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright"
+          }
+        },
+        {
+          "name": "collect_nearby_objects",
+          "call_id": "chatcmpl-tool-b8b622f48aedb5a3",
+          "content": {
+            "provider": "osm_sqlite",
+            "radius_m": 300,
+            "count": 10,
+            "attribution": "© OpenStreetMap contributors",
+            "attribution_url": "https://www.openstreetmap.org/copyright",
+            "objects": [
+              {
+                "id": "osm:way:150728301",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.8248875,
+                  "longitude": 60.56257065
+                },
+                "straight_line_distance_m": 166,
+                "tags": {
+                  "amenity": "parking"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:448085815",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.826568949999995,
+                  "longitude": 60.5590106
+                },
+                "straight_line_distance_m": 186,
+                "tags": {
+                  "access": "yes",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117982",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.823263999999995,
+                  "longitude": 60.5581748
+                },
+                "straight_line_distance_m": 214,
+                "tags": {
+                  "access": "customers",
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117972",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.823099150000004,
+                  "longitude": 60.55840095
+                },
+                "straight_line_distance_m": 225,
+                "tags": {
+                  "access": "private",
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:448085813",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.827058449999996,
+                  "longitude": 60.55975205
+                },
+                "straight_line_distance_m": 233,
+                "tags": {
+                  "access": "yes",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117979",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.82324825,
+                  "longitude": 60.5575894
+                },
+                "straight_line_distance_m": 235,
+                "tags": {
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:448085814",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.8271031,
+                  "longitude": 60.5600481
+                },
+                "straight_line_distance_m": 238,
+                "tags": {
+                  "access": "yes",
+                  "amenity": "parking",
+                  "fee": "no",
+                  "parking": "surface",
+                  "surface": "asphalt"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117944",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.823411199999995,
+                  "longitude": 60.5562526
+                },
+                "straight_line_distance_m": 278,
+                "tags": {
+                  "access": "private",
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:228776481",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.82383285,
+                  "longitude": 60.56415925
+                },
+                "straight_line_distance_m": 291,
+                "tags": {
+                  "amenity": "parking",
+                  "fee": "yes"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              },
+              {
+                "id": "osm:way:218117980",
+                "name": null,
+                "kind": "parking",
+                "address": null,
+                "location": {
+                  "latitude": 56.823229600000005,
+                  "longitude": 60.5561208
+                },
+                "straight_line_distance_m": 297,
+                "tags": {
+                  "access": "private",
+                  "amenity": "parking",
+                  "parking": "surface"
+                },
+                "transport_modes": [],
+                "park_ids": []
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

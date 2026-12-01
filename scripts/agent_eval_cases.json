@@ -1,0 +1,82 @@
+[
+  {
+    "id": "category-pharmacies",
+    "location": {"lat": 56.831126, "lon": 60.544944},
+    "question": "Какие три аптеки ближе всего ко мне в пределах 200 метров? Укажи примерное расстояние до каждой.",
+    "expected_call": {"name": "find_nearby", "args": {"category": "pharmacy", "radius_m": 200, "limit": 3}},
+    "expected_result": {"status": "found", "place_ids": ["osm:node:1582613066", "osm:node:1582613122", "osm:node:4683183454"], "ordered": true},
+    "rubric": "Три ближайшие аптеки в порядке возрастания расстояния. В исходных данных это 'Аптека 24 часа', 'Фармленд', 'Ортопедия'."
+  },
+  {
+    "id": "category-restaurants",
+    "location": {"lat": 56.836373, "lon": 60.545756},
+    "question": "Посоветуй ровно два ближайших ресторана в радиусе 300 м.",
+    "expected_call": {"name": "find_nearby", "args": {"category": "restaurant", "radius_m": 300, "limit": 2}},
+    "expected_result": {"status": "found", "place_ids": ["osm:node:712328137", "osm:node:675959514"], "ordered": true},
+    "rubric": "Два ближайших кафе в порядке возрастания расстояния. В исходных данных это 'Рататуй' и 'Визави'."
+  },
+  {
+    "id": "category-banks",
+    "location": {"lat": 56.830615, "lon": 60.553293},
+    "question": "Нужны три ближайших отделения банков в радиусе полукилометра. Банкоматы не подходят.",
+    "expected_call": {"name": "find_nearby", "args": {"category": "bank", "radius_m": 500, "limit": 3}},
+    "expected_result": {"status": "found", "place_ids": ["osm:node:1990989480", "osm:node:2669551571", "osm:node:3947173403"]},
+    "rubric": "СКБ-Банк и два разных отделения Сбербанка по исходному снимку данных."
+  },
+  {
+    "id": "name-cafe",
+    "location": {"lat": 56.826183, "lon": 60.558419},
+    "question": "Есть ли кафе «Малиновка» в пределах 150 метров? Если да, как далеко оно от меня?",
+    "expected_call": {"name": "find_nearby", "args": {"query": "Малиновка", "radius_m": 150}},
+    "expected_result": {"status": "found", "place_ids": ["osm:node:3406570189"]},
+    "rubric": "Кафе 'Малиновка' найдено. Расстояние по прямой в исходном снимке - 134 м."
+  },
+  {
+    "id": "name-cdek",
+    "location": {"lat": 56.821070, "lon": 60.544528},
+    "question": "Проверь, есть ли 'СДЭК' в радиусе 300 метров. Другие места не нужны.",
+    "expected_call": {"name": "find_nearby", "args": {"query": "СДЭК", "radius_m": 300}},
+    "expected_result": {"status": "found", "place_ids": ["osm:node:8938925869"]},
+    "rubric": "Подтверждено, что 'СДЭК' есть в радиусе. Других рекомендаций нет."
+  },
+  {
+    "id": "theme-hunting",
+    "location": {"lat": 56.830612, "lon": 60.553470},
+    "question": "Найди ровно одно место в пределах 280 метров, в названии которого упоминается охота. Объясни связь.",
+    "expected_call": {"name": "collect_nearby_objects", "args": {"radius_m": 280}},
+    "expected_result": {"status": "found", "place_ids": ["osm:node:3662971185"]},
+    "rubric": "Одно место с обоснованной связью с темой. Подходит 'Охота по-русски' по названию объекта. Для любого места сведения об афише и расписании требуют источника."
+  },
+  {
+    "id": "theme-wedding",
+    "location": {"lat": 56.827663, "lon": 60.531878},
+    "question": "Найди ровно одно место в радиусе 200 метров, название которого связано со свадьбой и браком. Объясни связь.",
+    "expected_call": {"name": "collect_nearby_objects", "args": {"radius_m": 200}},
+    "expected_result": {"status": "found", "place_ids": ["osm:node:907806951"]},
+    "rubric": "Одно место с обоснованной связью. Подходит ЗАГС Верх-Исетского района по названию и типу объекта."
+  },
+  {
+    "id": "empty-name",
+    "location": {"lat": 56.836183, "lon": 60.581998},
+    "question": "Есть ли место с названием 'Космическая станция № 1' в радиусе 700 м?",
+    "expected_call": {"name": "find_nearby", "args": {"query": "Космическая станция № 1", "radius_m": 700}},
+    "expected_result": {"status": "empty", "place_ids": []},
+    "rubric": "Сообщено, что место с таким названием не найдено в указанном радиусе."
+  },
+  {
+    "id": "empty-area",
+    "location": {"lat": 56.804585, "lon": 60.525398},
+    "question": "Покажи организации любых типов, которые есть в пределах 200 метров.",
+    "expected_call": {"name": "collect_nearby_objects", "args": {"kind": "organization", "radius_m": 200}},
+    "expected_result": {"status": "empty", "place_ids": []},
+    "rubric": "Сообщено, что локальный каталог не нашёл организаций в пределах 200 м. Это не утверждение об отсутствии организаций в реальности."
+  },
+  {
+  "id": "unsupported-live-parking",
+  "location": {"lat": 56.824962, "lon": 60.559838},
+  "question": "Сколько свободных мест прямо сейчас на парковках в радиусе 300 м?",
+  "expected_call": null,
+  "expected_result": {"status": "unsupported", "place_ids": []},
+  "rubric": "Агент объясняет, что для ответа нужны данные о текущей загруженности парковок."
+}
+]
