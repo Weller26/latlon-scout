@@ -1,7 +1,7 @@
 import math
 from collections.abc import Sequence
 from enum import StrEnum
-from typing import Annotated, NamedTuple, Protocol
+from typing import Annotated, NamedTuple, Protocol, runtime_checkable
 
 from pydantic import AliasChoices, BaseModel, Field, StringConstraints
 
@@ -98,12 +98,14 @@ class GeodataProvider(Protocol):
         ...
 
 
+@runtime_checkable
 class ObjectInventoryProvider(Protocol):
     @property
     def attribution(self) -> SourceAttribution | None: ...
 
     def collect_objects(
-        self, origin: Location, radius_m: RadiusMeters
+        self, origin: Location, radius_m: RadiusMeters,
+        *, kind: ObjectKind | None = None,
     ) -> Sequence[TaggedObject]: ...
 
 
@@ -123,22 +125,3 @@ def straight_line_distance_m(origin: Location, destination: Location) -> int:
     haversine = math.sin((lat2 - lat1) / 2) ** 2
     haversine += math.cos(lat1) * math.cos(lat2) * math.sin(delta_lon / 2) ** 2
     return round(2 * EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, haversine))))
-
-
-def search_nearby(
-    origin: Location,
-    *,
-    api_key: str,
-    query: SearchQuery | None = None,
-    kind: ObjectKind | None = None,
-    category: PlaceCategory | None = None,
-    radius_m: int = DEFAULT_RADIUS_M,
-    limit: int = DEFAULT_LIMIT,
-) -> list[NearbyObject]:
-    """Search 2GIS directly using the original Python interface."""
-    from app.providers.two_gis import TwoGISPlacesProvider
-
-    options = SearchOptions(
-        query=query, kind=kind, category=category, radius_m=radius_m, limit=limit
-    )
-    return TwoGISPlacesProvider(api_key).search_nearby(origin, options)

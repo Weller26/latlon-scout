@@ -15,7 +15,6 @@ from app.geodata import (
     RadiusMeters,
     SearchOptions,
     TransportMode,
-    UnsupportedGeodataFilter,
     straight_line_distance_m,
 )
 from app.providers.osm import (
@@ -23,16 +22,13 @@ from app.providers.osm import (
     OSM_RADIUS,
     OsmObject,
     filter_osm_objects,
+    validate_osm_kind,
 )
 from app.providers.osm_transit import TransitRelation
 
 DEFAULT_OSM_DATABASE = (
     Path(__file__).resolve().parents[2]
     / "data" / "ekb" / "ekb-objects.sqlite3"
-)
-
-_LEGACY_OSM_DATABASE = DEFAULT_OSM_DATABASE.with_name(
-    "ekb-organizations.sqlite3"
 )
 
 _SCHEMA = """
@@ -76,20 +72,9 @@ FROM object_positions AS p
 JOIN objects AS o ON o.id = p.id
 """ + _BOUNDS + "AND (:kind IS NULL OR o.kind = :kind)"
 
-_LEGACY_SEARCH = """
-SELECT o.osm_id, o.latitude, o.longitude, o.tags, 'organization', '[]', '[]'
-FROM organization_positions AS p
-JOIN organizations AS o ON o.id = p.id
-""" + _BOUNDS
-
-
 def configured_sqlite_path() -> Path:
     path = os.getenv("OSM_SQLITE_PATH")
-    if path:
-        return Path(path)
-    if not DEFAULT_OSM_DATABASE.exists() and _LEGACY_OSM_DATABASE.is_file():
-        return _LEGACY_OSM_DATABASE
-    return DEFAULT_OSM_DATABASE
+    return Path(path) if path else DEFAULT_OSM_DATABASE
 
 
 def write_objects_catalog(
@@ -155,49 +140,21 @@ class SqliteObjectsProvider:
         self, origin: Location, options: SearchOptions
     ) -> list[NearbyObject]:
         return filter_osm_objects(
-            self._collect(origin, options.radius_m, options=options), options,
-            source_name="SQLite",
+            self.collect_objects(origin, options.radius_m, kind=options.kind),
+            options,
         )
 
     def collect_objects(
-        self, origin: Location, radius_m: RadiusMeters
-    ) -> list[OsmObject]:
-        return self._collect(origin, radius_m)
-
-    def collect_organizations(
-        self, origin: Location, radius_m: RadiusMeters
-    ) -> list[OsmObject]:
-        return self._collect(
-            origin, radius_m,
-            options=SearchOptions(kind=ObjectKind.ORGANIZATION),
-        )
-
-    def _collect(
         self, origin: Location, radius_m: RadiusMeters,
-        *, options: SearchOptions | None = None,
+        *, kind: ObjectKind | None = None,
     ) -> list[OsmObject]:
+        validate_osm_kind(kind, source_name="SQLite")
         radius_m = OSM_RADIUS.validate_python(radius_m)
-        kind = options.kind if options else None
         matches = []
         try:
             with closing(sqlite3.connect(self._uri, uri=True)) as database:
-                extended = database.execute(
-                    "SELECT 1 FROM sqlite_schema WHERE name = 'objects' "
-                    "AND type = 'table'"
-                ).fetchone() is not None
-                if not extended and options and (
-                    kind not in (None, ObjectKind.ORGANIZATION)
-                    or options.transport_mode is not None
-                ):
-                    raise UnsupportedGeodataFilter(
-                        "The SQLite catalog uses the old organization schema. "
-                        "Rebuild it with python -m app.osm_import."
-                    )
                 bounds = _bounds(origin, radius_m)
-                rows = database.execute(
-                    _SEARCH if extended else _LEGACY_SEARCH,
-                    {**bounds, "kind": kind},
-                )
+                rows = database.execute(_SEARCH, {**bounds, "kind": kind})
                 for row in rows:
                     object_id, lat, lon, tags, item_kind, modes, park_ids = row
                     location = Location(latitude=lat, longitude=lon)
@@ -207,11 +164,10 @@ class SqliteObjectsProvider:
                             object_id, json.loads(tags), location, distance,
                             kind=ObjectKind(item_kind),
                         )
-                        if extended:
-                            item.transport_modes = [
-                                TransportMode(mode) for mode in json.loads(modes)
-                            ]
-                            item.park_ids = json.loads(park_ids)
+                        item.transport_modes = [
+                            TransportMode(mode) for mode in json.loads(modes)
+                        ]
+                        item.park_ids = json.loads(park_ids)
                         matches.append((distance, object_id, item))
         except (sqlite3.Error, ValueError):
             raise GeodataProviderError(
@@ -219,9 +175,6 @@ class SqliteObjectsProvider:
                 "Check OSM_SQLITE_PATH or run python -m app.osm_import again."
             ) from None
         return [item for _, _, item in sorted(matches)]
-
-
-SqliteOrganizationsProvider = SqliteObjectsProvider
 
 
 def _bounds(origin: Location, radius_m: int) -> dict[str, float]:

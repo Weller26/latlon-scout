@@ -89,15 +89,17 @@ _CATEGORY_TAGS = {
 _TEXT_TAGS = ("name:ru", "name:en", "alt_name", "brand", "operator")
 
 
+def validate_osm_kind(kind: ObjectKind | None, *, source_name: str) -> None:
+    if kind is not None and kind not in OSM_OBJECT_KINDS:
+        raise UnsupportedGeodataFilter(
+            f"The OSM {source_name} catalog does not support kind '{kind}'."
+        )
+
+
 def filter_osm_objects(
-    objects: Iterable[TaggedObject], options: SearchOptions, *, source_name: str
+    objects: Iterable[TaggedObject], options: SearchOptions
 ) -> list[NearbyObject]:
     """Apply OSM search filters to a distance-ordered inventory."""
-    if options.kind is not None and options.kind not in OSM_OBJECT_KINDS:
-        raise UnsupportedGeodataFilter(
-            f"The OSM {source_name} catalog does not support "
-            f"kind '{options.kind}'."
-        )
     if not (options.query or options.kind or options.category
             or options.transport_mode):
         raise ValueError(
@@ -108,8 +110,6 @@ def filter_osm_objects(
     query = options.query.casefold() if options.query else None
     matches: list[NearbyObject] = []
     for item in objects:
-        if options.kind is not None and item.kind != options.kind:
-            continue
         if options.transport_mode:
             if options.transport_mode not in item.transport_modes:
                 continue
@@ -205,6 +205,3 @@ class OsmObject(TaggedObject):
             tags=tags,
             transport_modes=transport_modes(tags),
         )
-
-
-OsmOrganization = OsmObject

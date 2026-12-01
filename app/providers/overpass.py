@@ -18,7 +18,7 @@ from app.providers.osm import (
     ORGANIZATION_TAG_VALUES,
     OSM_ATTRIBUTION,
     OSM_RADIUS,
-    OsmOrganization as OverpassOrganization,
+    OsmObject,
     filter_osm_objects,
 )
 
@@ -44,7 +44,7 @@ class _OverpassElement(BaseModel):
 _ELEMENTS = TypeAdapter(list[_OverpassElement])
 
 
-class OverpassOrganizationsProvider:
+class OverpassObjectsProvider:
     attribution = OSM_ATTRIBUTION
 
     def __init__(self, endpoint: str = DEFAULT_OVERPASS_URL) -> None:
@@ -60,15 +60,21 @@ class OverpassOrganizationsProvider:
                 "The Overpass catalog supports organization search only."
             )
         return filter_osm_objects(
-            self.collect_organizations(origin, options.radius_m),
+            self.collect_objects(
+                origin, options.radius_m, kind=ObjectKind.ORGANIZATION
+            ),
             options,
-            source_name="Overpass",
         )
 
-    def collect_organizations(
-        self, origin: Location, radius_m: RadiusMeters, timeout: float = 40.0
-    ) -> list[OverpassOrganization]:
+    def collect_objects(
+        self, origin: Location, radius_m: RadiusMeters,
+        *, kind: ObjectKind | None = None, timeout: float = 40.0,
+    ) -> list[OsmObject]:
         """Collect all matching OSM records and retain their complete tags."""
+        if kind != ObjectKind.ORGANIZATION:
+            raise UnsupportedGeodataFilter(
+                "Overpass inventory requires kind 'organization'."
+            )
         radius_m = OSM_RADIUS.validate_python(radius_m)
         area = f"(around:{radius_m},{origin.latitude},{origin.longitude})"
         selectors = "".join(f"nwr{tags}{area};" for tags in _ORGANIZATION_FILTERS)
@@ -119,12 +125,10 @@ class OverpassOrganizationsProvider:
             ),
         )
 
-    collect_objects = collect_organizations
-
     @staticmethod
     def _map_organizations(
         origin: Location, elements: list[_OverpassElement]
-    ) -> dict[str, OverpassOrganization]:
+    ) -> dict[str, OsmObject]:
         organizations = {}
         for element in elements:
             location = element.center
@@ -138,7 +142,7 @@ class OverpassOrganizationsProvider:
                 if location is not None
                 else None
             )
-            organizations[object_id] = OverpassOrganization.from_tags(
+            organizations[object_id] = OsmObject.from_tags(
                 object_id, element.tags, location, distance
             )
         return organizations

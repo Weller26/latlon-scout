@@ -20,12 +20,13 @@ from app.providers.osm import (
     OsmObject,
     filter_osm_objects,
     object_kind,
+    validate_osm_kind,
 )
 
 _OSMIUM_ID = re.compile(r"([nwa])(-?\d+)")
 
 
-class GeoJsonOrganizationsProvider:
+class GeoJsonObjectsProvider:
     attribution = OSM_ATTRIBUTION
 
     def __init__(self, path: Path) -> None:
@@ -35,16 +36,20 @@ class GeoJsonOrganizationsProvider:
         self, origin: Location, options: SearchOptions
     ) -> list[NearbyObject]:
         return filter_osm_objects(
-            self.collect_objects(origin, options.radius_m), options,
-            source_name="GeoJSON",
+            self.collect_objects(origin, options.radius_m, kind=options.kind),
+            options,
         )
 
     def collect_objects(
-        self, origin: Location, radius_m: RadiusMeters
+        self, origin: Location, radius_m: RadiusMeters,
+        *, kind: ObjectKind | None = None,
     ) -> list[OsmObject]:
+        validate_osm_kind(kind, source_name="GeoJSON")
         radius_m = OSM_RADIUS.validate_python(radius_m)
         matches = []
         for item in self._objects:
+            if kind is not None and item.kind != kind:
+                continue
             location = item.location
             if location is None:
                 continue
@@ -55,12 +60,6 @@ class GeoJsonOrganizationsProvider:
                 )
                 matches.append((distance, item.id, result))
         return [item for _, _, item in sorted(matches)]
-
-    def collect_organizations(
-        self, origin: Location, radius_m: RadiusMeters
-    ) -> list[OsmObject]:
-        return [item for item in self.collect_objects(origin, radius_m)
-                if item.kind == ObjectKind.ORGANIZATION]
 
     @cached_property
     def _objects(self) -> tuple[OsmObject, ...]:

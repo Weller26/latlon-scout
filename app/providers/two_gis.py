@@ -59,8 +59,6 @@ class _Place(BaseModel):
 class _PlacesResult(BaseModel):
     items: list[_Place]
 
-class TwoGISError(GeodataProviderError):
-    """A 2GIS search failed. Kept for callers of the original search function."""
 
 class TwoGISPlacesProvider:
     def __init__(
@@ -94,7 +92,7 @@ class TwoGISPlacesProvider:
                 "Searches by place type alone are limited to a radius of 2000 m."
             )
         if not self._api_key:
-            raise TwoGISError("Set 2GIS_API_KEY in .env or the environment.")
+            raise GeodataProviderError("Set 2GIS_API_KEY in .env or the environment.")
 
         point = f"{origin.longitude},{origin.latitude}"
         params = {
@@ -114,15 +112,14 @@ class TwoGISPlacesProvider:
         elif options.kind is not None:
             params["type"] = _TWO_GIS_TYPES[options.kind]
 
-        if self._confirm_request is not None:
-            with self._confirmation_lock:
-                if not self._confirm_request():
-                    raise TwoGISError("The 2GIS request was not confirmed.")
+        with self._confirmation_lock:
+            if self._confirm_request is None or not self._confirm_request():
+                raise GeodataProviderError("The 2GIS request was not confirmed.")
 
         try:
             response = httpx.get(PLACES_URL, params=params, timeout=10.0)
         except httpx.RequestError:
-            raise TwoGISError("Could not reach the 2GIS Places API.") from None
+            raise GeodataProviderError("Could not reach the 2GIS Places API.") from None
 
         # Read the search status from meta.code even on HTTP 200.
         try:
@@ -131,10 +128,10 @@ class TwoGISPlacesProvider:
             code = meta["code"]
         except (ValueError, KeyError, TypeError):
             if not response.is_success:
-                raise TwoGISError(
+                raise GeodataProviderError(
                     f"The 2GIS Places API returned HTTP {response.status_code}."
                 ) from None
-            raise TwoGISError(
+            raise GeodataProviderError(
                 "The 2GIS Places API returned an unexpected response."
             ) from None
 
@@ -143,17 +140,17 @@ class TwoGISPlacesProvider:
         if not response.is_success or code != 200:
             status = response.status_code if not response.is_success else code
             if isinstance(status, int):
-                raise TwoGISError(
+                raise GeodataProviderError(
                     f"The 2GIS Places API returned error {status}."
                 )
-            raise TwoGISError(
+            raise GeodataProviderError(
                 "The 2GIS Places API returned an unexpected status code."
             )
 
         try:
             places = _PlacesResult.model_validate(payload.get("result")).items
         except ValidationError:
-            raise TwoGISError(
+            raise GeodataProviderError(
                 "The 2GIS Places API returned an invalid list of places."
             ) from None
 

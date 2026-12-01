@@ -4,19 +4,19 @@ from argparse import Namespace
 from collections.abc import Sequence
 
 from app.agent.runner import run_agent
-from app.geodata import Location, NearbyObject, SearchOptions
-from app.providers import build_geodata_provider, build_objects_provider
+from app.geodata import (
+    Location,
+    NearbyObject,
+    ObjectInventoryProvider,
+    SearchOptions,
+    UnsupportedGeodataFilter,
+)
+from app.providers import build_provider
 
 
 def search_command(args: Namespace) -> str:
     location = _location(args)
-    provider = build_geodata_provider(
-        args.geodata_provider, confirm_two_gis=_confirm_two_gis
-    )
-    if provider is None:
-        raise ValueError(
-            "Nearby search is disabled. Select a geodata provider."
-        )
+    provider = build_provider(args.provider, confirm_two_gis=_confirm_two_gis)
     options = SearchOptions(
         query=args.query,
         kind=args.kind,
@@ -30,12 +30,12 @@ def search_command(args: Namespace) -> str:
 
 def collect_command(args: Namespace) -> str:
     location = _location(args)
-    provider = build_objects_provider(args.inventory_provider)
-    if provider is None:
-        raise ValueError("Object inventory is disabled. Select a provider.")
-    objects = provider.collect_objects(location, args.radius_m)
-    if args.kind is not None:
-        objects = [item for item in objects if item.kind == args.kind]
+    provider = build_provider(args.provider)
+    if not isinstance(provider, ObjectInventoryProvider):
+        raise UnsupportedGeodataFilter(
+            f"Provider '{args.provider}' does not support object inventory."
+        )
+    objects = provider.collect_objects(location, args.radius_m, kind=args.kind)
     return _objects_json(objects)
 
 
