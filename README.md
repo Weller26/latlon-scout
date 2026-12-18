@@ -61,3 +61,20 @@ Overpass укажите `--provider overpass --kind organization`. Для пои
 в терминале.
 В Langfuse выбранный провайдер записывается в поле `provider` метаданных
 трейса `ask`.
+
+## Веб-прототип (Streamlit)
+
+```bash
+.venv/bin/python -m app.web
+# или напрямую через Streamlit:
+.venv/bin/streamlit run app/web/streamlit_app.py
+```
+
+Веб-интерфейс ([app/web/streamlit_app.py](app/web/streamlit_app.py)) позволяет выбрать точку кликом по интерактивной карте (Leaflet + OpenStreetMap) или ввести координаты вручную, указать свой `LLM Base URL`, модель и API-ключ (BYOK) и при желании сохранить их в cookies браузера на 30 дней.
+
+Для построения маршрутов (`route` и инструмент агента `build_route`)
+поддерживаются режимы `walking`, `driving`, `cycling` и `public_transit`.
+В семействе OSM маршрутизация опирается на Valhalla / OSRM (`--routing-provider valhalla`
+или `osrm`) и локальную сеть маршрутов общественного транспорта из SQLite
+(`osm_transit`); при выборе `2gis` используются API маршрутизации 2ГИС (с
+подтверждением каждого запроса).
