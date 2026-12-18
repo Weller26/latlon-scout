@@ -35,6 +35,14 @@ uv pip install -r requirements.txt
 # Выгрузка всех объектов в радиусе в JSON
 .venv/bin/python -m app collect --lat 56.830612 --lon 60.553470 \
   --radius-m 280 > /tmp/objects.json
+
+# Построение маршрута (OSRM / Valhalla / локальный транспорт OSM / 2ГИС)
+.venv/bin/python -m app route --provider osm --mode walking \
+  --lat 56.831126 --lon 60.544944 --to-lat 56.830612 --to-lon 60.553470
+
+# Запрос маршрута через агента
+.venv/bin/python -m app ask --lat 56.831126 --lon 60.544944 \
+  'Построй пеший маршрут до ближайшей аптеки.'
 ```
 
 Чтобы получить ответ агента с ID объектов, добавьте `--json` к `ask`.

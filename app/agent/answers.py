@@ -13,7 +13,15 @@ class SourceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     provider: Literal[
-        "osm", "osm_sqlite", "osm_geojson", "overpass", "2gis", "unsupported"
+        "osm",
+        "osm_sqlite",
+        "osm_geojson",
+        "overpass",
+        "osrm",
+        "valhalla",
+        "osm_transit",
+        "2gis",
+        "unsupported",
     ] | None = Field(description="Explicitly requested data source, or null.")
     requires_complete_inventory: bool = Field(
         description="Whether the question requires exhaustive coverage."

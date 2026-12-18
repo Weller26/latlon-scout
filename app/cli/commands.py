@@ -8,10 +8,22 @@ from app.geodata import (
     Location,
     NearbyObject,
     ObjectInventoryProvider,
+    Route,
+    RouteMode,
+    RouteOptions,
     SearchOptions,
     UnsupportedGeodataFilter,
+    format_distance,
+    format_duration,
 )
-from app.providers import build_provider
+from app.providers import build_provider, build_routing_provider
+
+_MODE_NAMES_RU = {
+    RouteMode.WALKING: "Пешком",
+    RouteMode.DRIVING: "На автомобиле",
+    RouteMode.CYCLING: "На велосипеде",
+    RouteMode.PUBLIC_TRANSIT: "Общественный транспорт",
+}
 
 
 def search_command(args: Namespace) -> str:
@@ -51,7 +63,54 @@ def ask_command(args: Namespace) -> str:
         requested_provider=args.provider,
         confirm_two_gis=_confirm_two_gis,
         structured_output=args.json,
+        requested_routing_provider=args.routing_provider,
     )
+
+
+def route_command(args: Namespace) -> str:
+    origin = _location(args)
+    destination = Location(latitude=args.to_lat, longitude=args.to_lon)
+    provider = build_routing_provider(
+        args.provider, confirm_two_gis=_confirm_two_gis
+    )
+    route = provider.build_route(
+        origin,
+        destination,
+        RouteOptions(mode=args.mode, destination_name=args.to_name),
+    )
+    if args.json:
+        return route.model_dump_json(indent=2)
+    return _format_route_text(route)
+
+
+def _format_route_text(route: Route) -> str:
+    mode_label = _MODE_NAMES_RU.get(route.mode, route.mode.value)
+    dest_label = f"до «{route.destination_name}» " if route.destination_name else ""
+    lines = [
+        f"Маршрут {dest_label}({mode_label}, источник: {route.provider})",
+        (
+            f"Расстояние: {format_distance(route.total_distance_m)} · "
+            f"Время в пути: ~{format_duration(route.total_duration_s)}"
+        ),
+        f"Кратко: {route.summary}",
+    ]
+    for warning in route.warnings:
+        lines.append(f"Примечание: {warning}")
+    if route.steps:
+        lines.append("")
+        lines.append("Пошаговое описание:")
+        for index, step in enumerate(route.steps, start=1):
+            meta_parts = []
+            if step.distance_m > 0:
+                meta_parts.append(format_distance(step.distance_m))
+            if step.duration_s > 0:
+                meta_parts.append(format_duration(step.duration_s))
+            meta = f" ({', '.join(meta_parts)})" if meta_parts else ""
+            lines.append(f"{index}. {step.instruction}{meta}")
+    if route.attribution is not None:
+        lines.append("")
+        lines.append(f"Данные: {route.attribution.text} ({route.attribution.url})")
+    return "\n".join(lines)
 
 
 def _confirm_two_gis() -> bool:

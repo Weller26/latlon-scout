@@ -6,16 +6,21 @@ from app.geodata import (
     GeodataProvider,
     GeodataProviderError,
     Location,
-    ObjectKind,
     ObjectInventoryProvider,
+    ObjectKind,
     PlaceCategory,
     RadiusMeters,
     ResultLimit,
+    RouteMode,
+    RouteOptions,
+    RoutingProvider,
     SearchOptions,
     SearchQuery,
     SourceAttribution,
     TransportMode,
     UnsupportedGeodataFilter,
+    format_distance,
+    format_duration,
 )
 
 
@@ -117,10 +122,100 @@ def build_collect_objects_tool(
     return collect_nearby_objects
 
 
-def build_tools(provider: GeodataProvider, provider_name: str) -> list[BaseTool]:
+def build_route_tool(
+    provider: RoutingProvider,
+    provider_name: str,
+) -> BaseTool:
+    """Create the route building tool with a routing provider."""
+
+    @tool(parse_docstring=True)
+    def build_route(
+        runtime: ToolRuntime[Location],
+        destination_lat: float,
+        destination_lon: float,
+        mode: RouteMode = RouteMode.WALKING,
+        destination_name: str | None = None,
+    ) -> dict:
+        """Build a route from the user's location to a destination point.
+
+        Use this tool when the user asks how to get to a place, asks to build
+        a route, or asks for road distance or travel time. If the destination
+        coordinates are not given in the question, locate the target place
+        first via find_nearby or collect_nearby_objects.
+
+        Args:
+            destination_lat: Destination latitude from -90 to 90.
+            destination_lon: Destination longitude from -180 to 180.
+            mode: Travel mode (walking, driving, cycling, public_transit).
+            destination_name: Optional human-readable name of the destination.
+        """
+        if runtime.context is None:
+            return {"error": "The user's location is missing. Ask them to share it."}
+        try:
+            destination = Location(
+                latitude=destination_lat, longitude=destination_lon
+            )
+            options = RouteOptions(
+                mode=mode, destination_name=destination_name
+            )
+            route = provider.build_route(runtime.context, destination, options)
+        except (GeodataProviderError, ValueError) as exc:
+            return _tool_error(provider_name, exc)
+
+        return {
+            "provider": route.provider,
+            "mode": route.mode.value,
+            "origin": route.origin.model_dump(mode="json"),
+            "destination": route.destination.model_dump(mode="json"),
+            "destination_name": route.destination_name,
+            "total_distance_m": route.total_distance_m,
+            "total_distance_text": format_distance(route.total_distance_m),
+            "total_duration_s": route.total_duration_s,
+            "total_duration_text": format_duration(route.total_duration_s),
+            "summary": route.summary,
+            "steps": [
+                {
+                    "step": idx,
+                    "instruction": step.instruction,
+                    "distance_m": step.distance_m,
+                    "distance_text": format_distance(step.distance_m),
+                    "duration_s": step.duration_s,
+                    "duration_text": format_duration(step.duration_s),
+                    "street_name": step.street_name,
+                    "transport_mode": step.transport_mode,
+                    "route_name": step.route_name,
+                    "from_stop": step.from_stop,
+                    "to_stop": step.to_stop,
+                    "stop_count": step.stop_count,
+                }
+                for idx, step in enumerate(route.steps, start=1)
+            ],
+            "warnings": route.warnings,
+            **_attribution_fields(
+                route.attribution or getattr(provider, "attribution", None)
+            ),
+        }
+
+    return build_route
+
+
+def build_tools(
+    provider: GeodataProvider,
+    provider_name: str,
+    *,
+    routing_provider: RoutingProvider | None = None,
+    routing_provider_name: str | None = None,
+) -> list[BaseTool]:
     tools = [build_find_nearby_tool(provider, provider_name)]
     if isinstance(provider, ObjectInventoryProvider):
         tools.append(build_collect_objects_tool(provider, provider_name))
+    if routing_provider is not None:
+        tools.append(
+            build_route_tool(
+                routing_provider,
+                routing_provider_name or provider_name,
+            )
+        )
     return tools
 
 

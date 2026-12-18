@@ -4,6 +4,8 @@ Extract the geodata source explicitly requested in the user's question.
   data that explicitly names that project.
 - Use `osm_sqlite` for the local OSM database or SQLite catalog, `osm_geojson`
   for the OSM GeoJSON catalog, and `overpass` for the Overpass API.
+- Use `osrm` for OSRM, `valhalla` for Valhalla, and `osm_transit` for local
+  OSM public transit routing.
 - Use `2gis` for 2GIS, 2ГИС, ДубльГИС, or another spelling of that source.
 - Use `unsupported` for an explicitly requested source outside this list or
   a request that requires multiple distinct sources.

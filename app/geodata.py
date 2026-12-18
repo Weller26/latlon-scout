@@ -36,6 +36,13 @@ class TransportMode(StrEnum):
     LIGHT_RAIL = "light_rail"
 
 
+class RouteMode(StrEnum):
+    WALKING = "walking"
+    DRIVING = "driving"
+    CYCLING = "cycling"
+    PUBLIC_TRANSIT = "public_transit"
+
+
 class PlaceCategory(StrEnum):
     PHARMACY = "pharmacy"
     CAFE = "cafe"
@@ -88,6 +95,41 @@ class SourceAttribution(NamedTuple):
     url: str
 
 
+class RouteOptions(BaseModel):
+    mode: RouteMode = RouteMode.WALKING
+    destination_name: str | None = None
+    engine: str | None = None
+
+
+class RouteStep(BaseModel):
+    instruction: str
+    distance_m: int = Field(ge=0)
+    duration_s: int = Field(ge=0)
+    street_name: str | None = None
+    maneuver_type: str | None = None
+    transport_mode: str | None = None
+    route_name: str | None = None
+    from_stop: str | None = None
+    to_stop: str | None = None
+    stop_count: int | None = None
+    location: Location | None = None
+
+
+class Route(BaseModel):
+    provider: str
+    mode: RouteMode
+    origin: Location
+    destination: Location
+    destination_name: str | None = None
+    total_distance_m: int = Field(ge=0)
+    total_duration_s: int = Field(ge=0)
+    summary: str
+    steps: list[RouteStep] = Field(default_factory=list)
+    geometry: list[Location] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    attribution: SourceAttribution | None = None
+
+
 class GeodataProvider(Protocol):
     """Provider for the application's nearby search."""
 
@@ -109,6 +151,20 @@ class ObjectInventoryProvider(Protocol):
     ) -> Sequence[TaggedObject]: ...
 
 
+@runtime_checkable
+class RoutingProvider(Protocol):
+    """Provider for building routes between two locations."""
+
+    @property
+    def attribution(self) -> SourceAttribution | None: ...
+
+    def build_route(
+        self, origin: Location, destination: Location, options: RouteOptions
+    ) -> Route:
+        """Build a route from origin to destination."""
+        ...
+
+
 class GeodataProviderError(RuntimeError):
     """A place search failed at the configured provider."""
 
@@ -125,3 +181,24 @@ def straight_line_distance_m(origin: Location, destination: Location) -> int:
     haversine = math.sin((lat2 - lat1) / 2) ** 2
     haversine += math.cos(lat1) * math.cos(lat2) * math.sin(delta_lon / 2) ** 2
     return round(2 * EARTH_RADIUS_M * math.asin(math.sqrt(min(1.0, haversine))))
+
+
+def format_distance(meters: int) -> str:
+    """Format a distance in meters as a readable Russian label."""
+    if meters < 1000:
+        return f"{meters} м"
+    km = meters / 1000
+    if km >= 10:
+        return f"{km:.1f} км"
+    return f"{km:.2f}".rstrip("0").rstrip(".") + " км"
+
+
+def format_duration(seconds: int) -> str:
+    """Format a duration in seconds as a readable Russian label."""
+    if seconds < 60:
+        return f"{seconds} сек"
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"{minutes} мин"
+    hours, rem = divmod(minutes, 60)
+    return f"{hours} ч {rem} мин" if rem else f"{hours} ч"

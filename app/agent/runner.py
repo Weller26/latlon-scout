@@ -14,6 +14,7 @@ from app.prompts.prompts import SOURCE_REQUEST_PROMPT
 from app.providers import (
     Confirmation,
     build_provider,
+    build_routing_provider,
     is_osm_provider,
     resolve_provider,
 )
@@ -25,10 +26,11 @@ if TYPE_CHECKING:
 
 
 _UNSUPPORTED_SOURCE = "С выбранным источником невозможно ответить на запрос."
+_OSM_ROUTING_SOURCES = {"osrm", "valhalla", "osm_transit"}
 _SOURCE_HINT = re.compile(
-    r"\b(?:osm(?:_sqlite|_geojson)?|open[ -]*street[ -]*maps?|sqlite|geojson|"
-    r"overpass|(?:2|два|дубль)[ -]*(?:gis|гис)|яндекс\w*|yandex|"
-    r"google[ -]*(?:maps|карт\w*)|apple maps|bing maps|maps\.me|"
+    r"\b(?:osm(?:_sqlite|_geojson|_transit)?|open[ -]*street[ -]*maps?|sqlite|"
+    r"geojson|overpass|osrm|valhalla|(?:2|два|дубль)[ -]*(?:gis|гис)|яндекс\w*|"
+    r"yandex|google[ -]*(?:maps|карт\w*)|apple maps|bing maps|maps\.me|"
     r"по\s+(?:открытым\s+)?данным|источник\w*|"
     r"according\s+to|data\s+(?:from|source))\b",
     re.IGNORECASE,
@@ -65,6 +67,7 @@ def run_agent(
     requested_provider: str | None,
     confirm_two_gis: Confirmation,
     structured_output: bool = False,
+    requested_routing_provider: str | None = None,
 ) -> str:
     from langchain.agents.structured_output import StructuredOutputError
     from langfuse import get_client
@@ -88,6 +91,7 @@ def run_agent(
                 model, question, location, requested_provider=requested_provider,
                 confirm_two_gis=confirm_two_gis,
                 structured_output=structured_output, config=config,
+                requested_routing_provider=requested_routing_provider,
             )
             answer = execution.answer
             if answer is None:
@@ -119,12 +123,19 @@ def invoke_agent(
     catalog: Path | None = None,
     structured_output: bool = False,
     config: RunnableConfig | None = None,
+    requested_routing_provider: str | None = None,
 ) -> AgentExecution:
     from app.agent.agent import build_agent
     from app.agent.tools import build_tools
 
     config = {"recursion_limit": 16, **(config or {})}
-    name, error = _select_provider(model, question, requested_provider, config)
+    name, routing_name, error = _select_provider(
+        model,
+        question,
+        requested_provider,
+        requested_routing_provider,
+        config,
+    )
     if error is not None:
         return _refusal(name, error, structured_output)
 
@@ -132,10 +143,18 @@ def invoke_agent(
         provider = build_provider(
             name, catalog=catalog, confirm_two_gis=confirm_two_gis
         )
+        routing_provider = build_routing_provider(
+            routing_name, catalog=catalog, confirm_two_gis=confirm_two_gis
+        )
     except ValueError:
         return _refusal(name, _UNSUPPORTED_SOURCE, structured_output)
 
-    tools = build_tools(provider, name)
+    tools = build_tools(
+        provider,
+        name,
+        routing_provider=routing_provider,
+        routing_provider_name=routing_name,
+    )
     agent = build_agent(model, tools=tools, structured_output=structured_output)
     result = agent.invoke(
         {"messages": [{"role": "user", "content": question}]},
@@ -155,11 +174,23 @@ def _select_provider(
     model: BaseChatModel,
     question: str,
     requested_provider: str | None,
+    requested_routing_provider: str | None,
     config: RunnableConfig,
-) -> tuple[str, str | None]:
+) -> tuple[str, str, str | None]:
     source = requested_provider or "osm"
+    explicit_routing = (
+        None
+        if requested_routing_provider in (None, "auto")
+        else requested_routing_provider
+    )
     if source != "2gis" and not _SOURCE_HINT.search(question):
-        return resolve_provider(source), None
+        resolved = resolve_provider(source)
+        routing = explicit_routing or resolved
+        if explicit_routing == "2gis" and is_osm_provider(resolved):
+            return resolved, routing, (
+                "Источник маршрута в CLI не совпадает с источником данных."
+            )
+        return resolved, routing, None
 
     intent = model.with_structured_output(
         SourceRequest, method="function_calling"
@@ -171,8 +202,21 @@ def _select_provider(
 
     stated = intent.provider
     if stated == "unsupported":
-        return resolve_provider(source), _UNSUPPORTED_SOURCE
-    if stated is not None:
+        resolved = resolve_provider(source)
+        return resolved, explicit_routing or resolved, _UNSUPPORTED_SOURCE
+
+    routing_override = explicit_routing
+    if stated in _OSM_ROUTING_SOURCES:
+        if requested_provider == "2gis" or (
+            explicit_routing is not None and explicit_routing != stated
+        ):
+            resolved = resolve_provider(source)
+            return resolved, explicit_routing or resolved, (
+                "Источник в запросе не совпадает с источником в CLI."
+            )
+        source = requested_provider or "osm"
+        routing_override = stated
+    elif stated is not None:
         if requested_provider is None or (
             requested_provider == "osm" and is_osm_provider(stated)
         ):
@@ -180,14 +224,22 @@ def _select_provider(
         elif stated != source and not (
             stated == "osm" and is_osm_provider(source)
         ):
-            return resolve_provider(source), (
+            resolved = resolve_provider(source)
+            return resolved, explicit_routing or resolved, (
                 "Источник в запросе не совпадает с источником в CLI."
             )
 
     name = resolve_provider(source)
+    routing_name = routing_override or name
+    if (name == "2gis" and routing_name != "2gis") or (
+        is_osm_provider(name) and routing_name == "2gis"
+    ):
+        return name, routing_name, (
+            "Источник маршрута в CLI не совпадает с источником данных."
+        )
     if name == "2gis" and intent.requires_complete_inventory:
-        return name, _UNSUPPORTED_SOURCE
-    return name, None
+        return name, routing_name, _UNSUPPORTED_SOURCE
+    return name, routing_name, None
 
 
 def _refusal(name: str, text: str, structured_output: bool) -> AgentExecution:

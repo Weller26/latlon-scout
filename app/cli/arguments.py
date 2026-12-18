@@ -1,14 +1,20 @@
 import argparse
 
-from app.cli.commands import ask_command, collect_command, search_command
+from app.cli.commands import (
+    ask_command,
+    collect_command,
+    route_command,
+    search_command,
+)
 from app.geodata import (
     DEFAULT_LIMIT,
     DEFAULT_RADIUS_M,
     ObjectKind,
     PlaceCategory,
+    RouteMode,
     TransportMode,
 )
-from app.providers import PROVIDER_CHOICES
+from app.providers import PROVIDER_CHOICES, ROUTING_PROVIDER_CHOICES
 
 
 def parse_args() -> argparse.Namespace:
@@ -21,9 +27,12 @@ def parse_args() -> argparse.Namespace:
     collect = commands.add_parser(
         "collect", help="Return all matching objects in a radius as JSON"
     )
+    route = commands.add_parser(
+        "route", help="Build a route directly through a routing provider"
+    )
     ask = commands.add_parser("ask", help="Ask the agent a question")
 
-    for command in (search, collect, ask):
+    for command in (search, collect, route, ask):
         command.add_argument(
             "--lat", type=float, required=command is not ask, help="Latitude"
         )
@@ -31,9 +40,30 @@ def parse_args() -> argparse.Namespace:
             "--lon", type=float, required=command is not ask, help="Longitude"
         )
 
+    for command in (search, collect, ask):
         command.add_argument(
             "--provider", choices=PROVIDER_CHOICES, help="Choose the data source"
         )
+
+    route.add_argument(
+        "--provider",
+        choices=ROUTING_PROVIDER_CHOICES,
+        default="osm",
+        help="Choose the routing source",
+    )
+    route.add_argument("--to-lat", type=float, required=True, help="Destination latitude")
+    route.add_argument("--to-lon", type=float, required=True, help="Destination longitude")
+    route.add_argument("--to-name", help="Optional destination name")
+    route.add_argument(
+        "--mode",
+        type=RouteMode,
+        choices=list(RouteMode),
+        default=RouteMode.WALKING,
+        help="Travel mode",
+    )
+    route.add_argument(
+        "--json", action="store_true", help="Return route details as JSON"
+    )
 
     search.add_argument("--query", help="Text search, such as a place name")
     for command in (search, collect):
@@ -54,12 +84,19 @@ def parse_args() -> argparse.Namespace:
 
     collect.add_argument("--radius-m", type=int, default=DEFAULT_RADIUS_M)
     ask.add_argument(
+        "--routing-provider",
+        choices=("auto", *ROUTING_PROVIDER_CHOICES),
+        default="auto",
+        help="Choose the routing backend for ask",
+    )
+    ask.add_argument(
         "--json", action="store_true", help="Return a JSON answer with place IDs"
     )
     ask.add_argument("question", help="User question")
 
     search.set_defaults(handler=search_command, provider="osm")
     collect.set_defaults(handler=collect_command, provider="osm_sqlite")
+    route.set_defaults(handler=route_command)
     ask.set_defaults(handler=ask_command)
 
     args = parser.parse_args()

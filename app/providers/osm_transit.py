@@ -1,11 +1,29 @@
+import json
+import math
+import sqlite3
 from collections.abc import Iterator, Sequence
+from contextlib import closing
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Literal
 from xml.etree import ElementTree
 
-from app.geodata import ObjectKind, TransportMode
-from app.providers.osm import OsmObject
+from app.geodata import (
+    EARTH_RADIUS_M,
+    GeodataProviderError,
+    Location,
+    ObjectKind,
+    Route,
+    RouteMode,
+    RouteOptions,
+    RouteStep,
+    RoutingProvider,
+    TransportMode,
+    UnsupportedGeodataFilter,
+    straight_line_distance_m,
+)
+from app.providers.osm import OSM_ATTRIBUTION, OsmObject
 
 TRANSIT_RELATION_FILTERS = (
     "r/public_transport=stop_area",
@@ -80,3 +98,535 @@ def with_route_modes(
             })
         else:
             yield item
+
+
+_WALK_SPEED_MPS = 1.33
+_WALK_DETOUR_FACTOR = 1.25
+_BOARDING_PENALTY_S = 240
+_TRANSFER_PENALTY_S = 90
+_DWELL_PER_STOP_S = 20
+_MAX_ACCESS_WALK_M = 900
+_EXTENDED_ACCESS_WALK_M = 1800
+_MAX_TRANSFER_WALK_M = 250
+_MODE_SPEED_MPS = {
+    TransportMode.SUBWAY: 9.7,
+    TransportMode.TRAIN: 12.5,
+    TransportMode.LIGHT_RAIL: 8.0,
+    TransportMode.BUS: 5.5,
+    TransportMode.TROLLEYBUS: 5.5,
+    TransportMode.TRAM: 5.0,
+}
+_MODE_LABEL_RU = {
+    TransportMode.BUS: "Автобус",
+    TransportMode.TROLLEYBUS: "Троллейбус",
+    TransportMode.TRAM: "Трамвай",
+    TransportMode.SUBWAY: "Метро",
+    TransportMode.TRAIN: "Электричка",
+    TransportMode.LIGHT_RAIL: "Скоростной трамвай",
+}
+
+
+@dataclass(frozen=True)
+class _TransitStop:
+    stop_id: str
+    name: str
+    location: Location
+
+
+@dataclass(frozen=True)
+class _RouteStop:
+    stop_id: str
+    can_board: bool
+    can_alight: bool
+
+
+@dataclass(frozen=True)
+class _TransitRoute:
+    route_id: str
+    label: str
+    mode: TransportMode
+    stops: tuple[_RouteStop, ...]
+    cumulative_dist_m: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class _LegPlan:
+    kind: Literal["walk", "ride"]
+    from_stop: str | None
+    to_stop: str | None
+    distance_m: int
+    duration_s: int
+    route: _TransitRoute | None = None
+    board_idx: int = 0
+    alight_idx: int = 0
+
+
+class _TransitGraph:
+    def __init__(
+        self,
+        stops: dict[str, _TransitStop],
+        routes: tuple[_TransitRoute, ...],
+        routes_by_stop: dict[str, list[tuple[int, int]]],
+        transfers: dict[str, list[tuple[str, int]]],
+    ) -> None:
+        self.stops = stops
+        self.routes = routes
+        self.routes_by_stop = routes_by_stop
+        self.transfers = transfers
+
+
+def _load_transit_graph(path: Path) -> _TransitGraph:
+    uri = path.resolve().as_uri() + "?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True)) as database:
+            route_rows = database.execute(
+                "SELECT osm_id, tags FROM transit_relations WHERE kind = 'route'"
+            ).fetchall()
+            member_rows = database.execute(
+                """
+                SELECT m.relation_id, m.object_id, m.role,
+                       o.latitude, o.longitude, o.tags
+                FROM transit_members AS m
+                JOIN transit_relations AS r ON r.osm_id = m.relation_id
+                JOIN objects AS o ON o.osm_id = m.object_id
+                WHERE r.kind = 'route'
+                ORDER BY m.relation_id, m.position
+                """
+            ).fetchall()
+    except sqlite3.Error:
+        raise GeodataProviderError(
+            "Could not read transit routes from the OSM SQLite catalog."
+        ) from None
+
+    route_meta: dict[str, tuple[str, TransportMode]] = {}
+    for route_id, raw_tags in route_rows:
+        tags = json.loads(raw_tags)
+        raw_mode = tags.get("route")
+        if raw_mode not in {mode.value for mode in TransportMode}:
+            continue
+        mode = TransportMode(raw_mode)
+        ref = tags.get("ref")
+        name = tags.get("name") or (
+            f"{_MODE_LABEL_RU[mode]} {ref}" if ref else _MODE_LABEL_RU[mode]
+        )
+        route_meta[route_id] = (name, mode)
+
+    stops: dict[str, _TransitStop] = {}
+    grouped_members: dict[str, list[tuple[str, str]]] = {}
+    for relation_id, object_id, role, lat, lon, raw_tags in member_rows:
+        if relation_id not in route_meta:
+            continue
+        if role and not role.startswith(("stop", "platform")):
+            continue
+        if object_id not in stops:
+            tags = json.loads(raw_tags)
+            stop_name = (
+                tags.get("name")
+                or tags.get("name:ru")
+                or tags.get("ref")
+                or object_id
+            )
+            stops[object_id] = _TransitStop(
+                object_id, stop_name, Location(latitude=lat, longitude=lon)
+            )
+        grouped_members.setdefault(relation_id, []).append((object_id, role))
+
+    routes: list[_TransitRoute] = []
+    routes_by_stop: dict[str, list[tuple[int, int]]] = {}
+    for relation_id, members in grouped_members.items():
+        label, mode = route_meta[relation_id]
+        deduped = _dedupe_route_stops(members, stops)
+        if len(deduped) < 2:
+            continue
+        cum_dist = [0]
+        for prev, curr in zip(deduped, deduped[1:]):
+            seg = straight_line_distance_m(
+                stops[prev.stop_id].location, stops[curr.stop_id].location
+            )
+            cum_dist.append(cum_dist[-1] + seg)
+        route_idx = len(routes)
+        routes.append(
+            _TransitRoute(
+                relation_id, label, mode, tuple(deduped), tuple(cum_dist)
+            )
+        )
+        for stop_idx, route_stop in enumerate(deduped):
+            routes_by_stop.setdefault(route_stop.stop_id, []).append(
+                (route_idx, stop_idx)
+            )
+
+    transfers = _build_transfer_map(stops)
+    return _TransitGraph(stops, tuple(routes), routes_by_stop, transfers)
+
+
+def _dedupe_route_stops(
+    members: list[tuple[str, str]], stops: dict[str, _TransitStop]
+) -> list[_RouteStop]:
+    result: list[_RouteStop] = []
+    for object_id, role in members:
+        can_board = "exit_only" not in role
+        can_alight = "entry_only" not in role
+        stop = stops[object_id]
+        if result:
+            prev = stops[result[-1].stop_id]
+            near_prev = (
+                straight_line_distance_m(prev.location, stop.location) <= 90
+                or prev.name == stop.name
+                and straight_line_distance_m(prev.location, stop.location) <= 200
+            )
+            if near_prev:
+                # Prefer the member carrying a real name over a bare ID.
+                chosen_id = (
+                    object_id
+                    if prev.name == prev.stop_id and stop.name != stop.stop_id
+                    else result[-1].stop_id
+                )
+                result[-1] = _RouteStop(
+                    chosen_id,
+                    result[-1].can_board or can_board,
+                    result[-1].can_alight or can_alight,
+                )
+                continue
+        result.append(_RouteStop(object_id, can_board, can_alight))
+    return result
+
+
+def _build_transfer_map(
+    stops: dict[str, _TransitStop],
+) -> dict[str, list[tuple[str, int]]]:
+    lat_step = math.degrees(_MAX_TRANSFER_WALK_M / EARTH_RADIUS_M)
+    buckets: dict[tuple[int, int], list[_TransitStop]] = {}
+    for stop in stops.values():
+        key = (
+            int(stop.location.latitude / lat_step),
+            int(stop.location.longitude / (lat_step * 2)),
+        )
+        buckets.setdefault(key, []).append(stop)
+
+    transfers: dict[str, list[tuple[str, int]]] = {}
+    for stop in stops.values():
+        bx = int(stop.location.latitude / lat_step)
+        by = int(stop.location.longitude / (lat_step * 2))
+        neighbors: list[tuple[str, int]] = []
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for other in buckets.get((bx + dx, by + dy), ()):
+                    if other.stop_id == stop.stop_id:
+                        continue
+                    dist = straight_line_distance_m(stop.location, other.location)
+                    if dist <= _MAX_TRANSFER_WALK_M:
+                        neighbors.append((other.stop_id, dist))
+        if neighbors:
+            transfers[stop.stop_id] = neighbors
+    return transfers
+
+
+class OsmTransitRoutingProvider:
+    """Public transit router over OSM SQLite transit relations."""
+
+    attribution = OSM_ATTRIBUTION
+
+    def __init__(
+        self, path: Path, *, walk_provider: RoutingProvider | None = None
+    ) -> None:
+        self._path = path
+        self._walk_provider = walk_provider
+
+    @cached_property
+    def _graph(self) -> _TransitGraph:
+        return _load_transit_graph(self._path)
+
+    def build_route(
+        self, origin: Location, destination: Location, options: RouteOptions
+    ) -> Route:
+        if options.mode != RouteMode.PUBLIC_TRANSIT:
+            raise UnsupportedGeodataFilter(
+                "The osm_transit provider supports only public_transit mode."
+            )
+        graph = self._graph
+        if not graph.routes:
+            raise GeodataProviderError(
+                "No public transit routes were found in the OSM SQLite catalog."
+            )
+
+        plan = self._plan_transit(graph, origin, destination, _MAX_ACCESS_WALK_M)
+        if plan is None:
+            plan = self._plan_transit(
+                graph, origin, destination, _EXTENDED_ACCESS_WALK_M
+            )
+        if plan is None:
+            raise GeodataProviderError(
+                "Could not find an OSM public transit route between these points."
+            )
+
+        return self._materialize_route(graph, origin, destination, options, plan)
+
+    def _plan_transit(
+        self,
+        graph: _TransitGraph,
+        origin: Location,
+        destination: Location,
+        max_walk_m: int,
+    ) -> list[_LegPlan] | None:
+        start_stops = _nearby_stops(graph.stops, origin, max_walk_m)
+        end_stops = _nearby_stops(graph.stops, destination, max_walk_m)
+        if not start_stops or not end_stops:
+            return None
+
+        best_time: dict[str, int] = {}
+        parent: dict[str, tuple[str | None, _LegPlan]] = {}
+        frontier: set[str] = set()
+
+        for stop_id, dist_m in start_stops:
+            walk_s = _estimate_walk_s(dist_m)
+            best_time[stop_id] = walk_s
+            parent[stop_id] = (
+                None,
+                _LegPlan("walk", None, stop_id, dist_m, walk_s),
+            )
+            frontier.add(stop_id)
+
+        for _round in range(3):
+            improved: set[str] = set()
+            seen_routes: dict[int, int] = {}
+            for stop_id in frontier:
+                for route_idx, stop_idx in graph.routes_by_stop.get(stop_id, ()):
+                    route = graph.routes[route_idx]
+                    if not route.stops[stop_idx].can_board:
+                        continue
+                    prev_idx = seen_routes.get(route_idx)
+                    if prev_idx is None or (
+                        best_time[stop_id] < best_time[route.stops[prev_idx].stop_id]
+                    ):
+                        seen_routes[route_idx] = stop_idx
+
+            for route_idx, start_idx in seen_routes.items():
+                route = graph.routes[route_idx]
+                speed = _MODE_SPEED_MPS[route.mode]
+                board_stop = route.stops[start_idx].stop_id
+                board_time = best_time[board_stop] + _BOARDING_PENALTY_S
+                base_dist = route.cumulative_dist_m[start_idx]
+
+                for end_idx in range(start_idx + 1, len(route.stops)):
+                    r_stop = route.stops[end_idx]
+                    if not r_stop.can_alight:
+                        continue
+                    ride_dist = route.cumulative_dist_m[end_idx] - base_dist
+                    ride_s = round(ride_dist / speed) + _DWELL_PER_STOP_S * (
+                        end_idx - start_idx
+                    )
+                    arrival = board_time + ride_s
+                    if arrival < best_time.get(r_stop.stop_id, 10**9):
+                        best_time[r_stop.stop_id] = arrival
+                        parent[r_stop.stop_id] = (
+                            board_stop,
+                            _LegPlan(
+                                "ride",
+                                board_stop,
+                                r_stop.stop_id,
+                                ride_dist,
+                                ride_s + _BOARDING_PENALTY_S,
+                                route=route,
+                                board_idx=start_idx,
+                                alight_idx=end_idx,
+                            ),
+                        )
+                        improved.add(r_stop.stop_id)
+
+            transfer_improved: set[str] = set()
+            for stop_id in improved:
+                arrival = best_time[stop_id]
+                for next_id, dist_m in graph.transfers.get(stop_id, ()):
+                    walk_s = _estimate_walk_s(dist_m) + _TRANSFER_PENALTY_S
+                    if arrival + walk_s < best_time.get(next_id, 10**9):
+                        best_time[next_id] = arrival + walk_s
+                        parent[next_id] = (
+                            stop_id,
+                            _LegPlan("walk", stop_id, next_id, dist_m, walk_s),
+                        )
+                        transfer_improved.add(next_id)
+            frontier = improved | transfer_improved
+            if not frontier:
+                break
+
+        best_end: tuple[int, str, int] | None = None
+        for stop_id, dist_m in end_stops:
+            if stop_id not in best_time:
+                continue
+            total = best_time[stop_id] + _estimate_walk_s(dist_m)
+            if best_end is None or total < best_end[0]:
+                best_end = (total, stop_id, dist_m)
+
+        if best_end is None:
+            return None
+
+        _, stop_id, end_dist_m = best_end
+        legs: list[_LegPlan] = [
+            _LegPlan(
+                "walk",
+                stop_id,
+                None,
+                end_dist_m,
+                _estimate_walk_s(end_dist_m),
+            )
+        ]
+        cursor: str | None = stop_id
+        while cursor is not None:
+            prev_stop, leg = parent[cursor]
+            legs.append(leg)
+            cursor = prev_stop
+        legs.reverse()
+        return legs
+
+    def _materialize_route(
+        self,
+        graph: _TransitGraph,
+        origin: Location,
+        destination: Location,
+        options: RouteOptions,
+        legs: list[_LegPlan],
+    ) -> Route:
+        steps: list[RouteStep] = []
+        geometry: list[Location] = [origin]
+        total_distance_m = 0
+        total_duration_s = 0
+        ride_labels: list[str] = []
+
+        for leg in legs:
+            if leg.kind == "walk":
+                start_loc = (
+                    graph.stops[leg.from_stop].location if leg.from_stop else origin
+                )
+                end_loc = (
+                    graph.stops[leg.to_stop].location if leg.to_stop else destination
+                )
+                target_label = (
+                    f"остановки «{graph.stops[leg.to_stop].name}»"
+                    if leg.to_stop
+                    else "пункта назначения"
+                )
+                walk_route = self._try_walk_leg(start_loc, end_loc)
+                if walk_route is not None:
+                    total_distance_m += walk_route.total_distance_m
+                    total_duration_s += walk_route.total_duration_s
+                    geometry.extend(walk_route.geometry)
+                    steps.append(
+                        RouteStep(
+                            instruction=f"Дойдите пешком до {target_label}.",
+                            distance_m=walk_route.total_distance_m,
+                            duration_s=walk_route.total_duration_s,
+                            maneuver_type="walk",
+                            transport_mode="pedestrian",
+                            location=start_loc,
+                        )
+                    )
+                else:
+                    dist_m = round(leg.distance_m * _WALK_DETOUR_FACTOR)
+                    total_distance_m += dist_m
+                    total_duration_s += leg.duration_s
+                    geometry.append(end_loc)
+                    steps.append(
+                        RouteStep(
+                            instruction=f"Пройдите пешком до {target_label}.",
+                            distance_m=dist_m,
+                            duration_s=leg.duration_s,
+                            maneuver_type="walk",
+                            transport_mode="pedestrian",
+                            location=start_loc,
+                        )
+                    )
+                continue
+
+            assert leg.route is not None
+            board_stop = graph.stops[leg.from_stop]  # type: ignore[index]
+            alight_stop = graph.stops[leg.to_stop]  # type: ignore[index]
+            stop_count = leg.alight_idx - leg.board_idx
+            ride_labels.append(leg.route.label)
+            total_distance_m += leg.distance_m
+            total_duration_s += leg.duration_s
+            for r_stop in leg.route.stops[leg.board_idx : leg.alight_idx + 1]:
+                geometry.append(graph.stops[r_stop.stop_id].location)
+            steps.append(
+                RouteStep(
+                    instruction=(
+                        f"Сядьте на {leg.route.label} на остановке «{board_stop.name}» "
+                        f"и проедьте {stop_count} ост. до «{alight_stop.name}»."
+                    ),
+                    distance_m=leg.distance_m,
+                    duration_s=leg.duration_s,
+                    maneuver_type="transit",
+                    transport_mode=leg.route.mode.value,
+                    route_name=leg.route.label,
+                    from_stop=board_stop.name,
+                    to_stop=alight_stop.name,
+                    stop_count=stop_count,
+                    location=board_stop.location,
+                )
+            )
+
+        if not ride_labels:
+            summary = "Пеший маршрут"
+        else:
+            summary = " → ".join(ride_labels)
+        warnings = [
+            "Маршрут общественного транспорта построен по топологии маршрутов "
+            "OpenStreetMap; время в пути оценочное (без расписания и пробок)."
+        ]
+        direct_walk_s = _estimate_walk_s(
+            straight_line_distance_m(origin, destination)
+        )
+        if direct_walk_s < total_duration_s:
+            warnings.append(
+                "Путь пешком напрямую может быть быстрее поездки с ожиданием транспорта."
+            )
+
+        return Route(
+            provider="osm_transit",
+            mode=RouteMode.PUBLIC_TRANSIT,
+            origin=origin,
+            destination=destination,
+            destination_name=options.destination_name,
+            total_distance_m=total_distance_m,
+            total_duration_s=total_duration_s,
+            summary=summary,
+            steps=steps,
+            geometry=_dedupe_coords(geometry),
+            warnings=warnings,
+            attribution=self.attribution,
+        )
+
+    def _try_walk_leg(
+        self, start: Location, end: Location
+    ) -> Route | None:
+        if self._walk_provider is None:
+            return None
+        try:
+            return self._walk_provider.build_route(
+                start, end, RouteOptions(mode=RouteMode.WALKING)
+            )
+        except GeodataProviderError:
+            return None
+
+
+def _nearby_stops(
+    stops: dict[str, _TransitStop], point: Location, max_distance_m: int
+) -> list[tuple[str, int]]:
+    matches = []
+    for stop in stops.values():
+        dist = straight_line_distance_m(point, stop.location)
+        if dist <= max_distance_m:
+            matches.append((stop.stop_id, dist))
+    return sorted(matches, key=lambda item: item[1])
+
+
+def _estimate_walk_s(straight_distance_m: int) -> int:
+    return round((straight_distance_m * _WALK_DETOUR_FACTOR) / _WALK_SPEED_MPS)
+
+
+def _dedupe_coords(points: list[Location]) -> list[Location]:
+    deduped: list[Location] = []
+    for point in points:
+        if not deduped or deduped[-1] != point:
+            deduped.append(point)
+    return deduped
+
