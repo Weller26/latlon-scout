@@ -54,6 +54,17 @@ _PROVIDERS = {
     ), family="2gis"),
 }
 PROVIDER_CHOICES = ("osm", *_PROVIDERS)
+DATA_SOURCE_LABELS: dict[str, str] = {
+    "osm": "OpenStreetMap",
+    "2gis": "2GIS",
+}
+_OSM_DATA_PROVIDER_ALIASES: dict[str, str] = {
+    "osm_sqlite": "osm_sqlite",
+    "sqlite": "osm_sqlite",
+    "osm_geojson": "osm_geojson",
+    "geojson": "osm_geojson",
+    "overpass": "overpass",
+}
 
 
 def is_osm_provider(name: str) -> bool:
@@ -61,10 +72,33 @@ def is_osm_provider(name: str) -> bool:
     return name == "osm" or (spec is not None and spec.family == "osm")
 
 
+def format_provider_label(name: str | None) -> str:
+    """Format an internal provider identifier as a user-facing source name."""
+    if not name:
+        return "—"
+    normalized = name.strip().lower()
+    if is_osm_provider(normalized) or normalized in {
+        "osrm",
+        "valhalla",
+        "osm_transit",
+    }:
+        return DATA_SOURCE_LABELS["osm"]
+    return DATA_SOURCE_LABELS.get(normalized, name)
+
+
 def resolve_provider(name: str) -> str:
     """Resolve the OpenStreetMap family to the configured data provider."""
     if name != "osm":
         return name
+    configured = os.getenv("OSM_DATA_PROVIDER", "").strip().lower()
+    if configured and configured != "auto":
+        resolved = _OSM_DATA_PROVIDER_ALIASES.get(configured)
+        if resolved is None:
+            raise ValueError(
+                f"Unsupported OSM_DATA_PROVIDER value: '{configured}'. "
+                "Use auto, osm_sqlite, osm_geojson, or overpass."
+            )
+        return resolved
     if os.getenv("OSM_SQLITE_PATH"):
         return "osm_sqlite"
     if os.getenv("OSM_GEOJSON_PATH"):
@@ -75,10 +109,21 @@ def resolve_provider(name: str) -> str:
 
 
 def build_provider(
-    name: str, *, catalog: Path | None = None,
+    name: str,
+    *,
+    catalog: Path | None = None,
     confirm_two_gis: Confirmation | None = None,
+    two_gis_api_key: str | None = None,
 ) -> GeodataProvider:
-    spec = _PROVIDERS.get(resolve_provider(name))
+    resolved = resolve_provider(name)
+    if resolved == "2gis":
+        api_key = (
+            two_gis_api_key
+            if two_gis_api_key is not None
+            else os.getenv("2GIS_API_KEY", "")
+        )
+        return TwoGISPlacesProvider(api_key, confirm_request=confirm_two_gis)
+    spec = _PROVIDERS.get(resolved)
     if spec is None:
         raise ValueError(f"Unsupported data provider: {name}.")
     return spec.create(catalog, confirm_two_gis)
@@ -157,11 +202,15 @@ def build_routing_provider(
     catalog: Path | None = None,
     confirm_two_gis: Confirmation | None = None,
     osm_engine: str | None = None,
+    two_gis_api_key: str | None = None,
 ) -> RoutingProvider:
     if name == "2gis":
-        return TwoGISRoutingProvider(
-            os.getenv("2GIS_API_KEY", ""), confirm_request=confirm_two_gis
+        api_key = (
+            two_gis_api_key
+            if two_gis_api_key is not None
+            else os.getenv("2GIS_API_KEY", "")
         )
+        return TwoGISRoutingProvider(api_key, confirm_request=confirm_two_gis)
     if name == "osrm":
         return OsrmRoutingProvider()
     if name == "valhalla":

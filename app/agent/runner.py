@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
     from langchain_core.messages import BaseMessage
     from langchain_core.runnables import RunnableConfig
+    from langgraph.types import Checkpointer
 
 
 logger = logging.getLogger(__name__)
@@ -146,6 +147,8 @@ def run_agent(
     confirm_two_gis: Confirmation,
     structured_output: bool = False,
     requested_routing_provider: str | None = None,
+    checkpointer: Checkpointer | None = None,
+    thread_id: str | None = None,
 ) -> str:
     from langchain.agents.structured_output import StructuredOutputError
 
@@ -159,6 +162,8 @@ def run_agent(
                 confirm_two_gis=confirm_two_gis,
                 structured_output=structured_output, config=config,
                 requested_routing_provider=requested_routing_provider,
+                checkpointer=checkpointer,
+                thread_id=thread_id,
             )
             answer = execution.answer
             if answer is None:
@@ -188,11 +193,19 @@ def invoke_agent(
     structured_output: bool = False,
     config: RunnableConfig | None = None,
     requested_routing_provider: str | None = None,
+    checkpointer: Checkpointer | None = None,
+    thread_id: str | None = None,
+    two_gis_api_key: str | None = None,
 ) -> AgentExecution:
     from app.agent.agent import build_agent
     from app.agent.tools import build_tools
 
     config = {"recursion_limit": 16, **(config or {})}
+    if checkpointer is not None:
+        configurable = dict(config.get("configurable") or {})
+        configurable.setdefault("thread_id", thread_id or "default")
+        config["configurable"] = configurable
+
     name, routing_name, error = _select_provider(
         model,
         question,
@@ -205,10 +218,16 @@ def invoke_agent(
 
     try:
         provider = build_provider(
-            name, catalog=catalog, confirm_two_gis=confirm_two_gis
+            name,
+            catalog=catalog,
+            confirm_two_gis=confirm_two_gis,
+            two_gis_api_key=two_gis_api_key,
         )
         routing_provider = build_routing_provider(
-            routing_name, catalog=catalog, confirm_two_gis=confirm_two_gis
+            routing_name,
+            catalog=catalog,
+            confirm_two_gis=confirm_two_gis,
+            two_gis_api_key=two_gis_api_key,
         )
     except ValueError:
         return _refusal(name, _UNSUPPORTED_SOURCE, structured_output)
@@ -225,19 +244,37 @@ def invoke_agent(
         routing_provider_name=routing_name,
         live_transit_provider=live_transit_provider,
     )
-    agent = build_agent(model, tools=tools, structured_output=structured_output)
+    previous_len = _checkpoint_message_count(checkpointer, config)
+    agent = build_agent(
+        model,
+        tools=tools,
+        structured_output=structured_output,
+        checkpointer=checkpointer,
+    )
     result = agent.invoke(
         {"messages": [{"role": "user", "content": question}]},
         context=location,
         config=config,
     )
-    messages = result["messages"]
+    messages = result["messages"][previous_len:]
     if structured_output:
         answer = result.get("structured_response")
         return AgentExecution(
             name, answer if isinstance(answer, PlaceAnswer) else None, messages
         )
     return AgentExecution(name, messages[-1].text, messages)
+
+
+def _checkpoint_message_count(
+    checkpointer: Checkpointer | None,
+    config: RunnableConfig,
+) -> int:
+    if checkpointer is None or isinstance(checkpointer, bool):
+        return 0
+    snapshot = checkpointer.get_tuple(config)
+    if snapshot is None:
+        return 0
+    return len(snapshot.checkpoint.get("channel_values", {}).get("messages", ()))
 
 
 def _select_provider(

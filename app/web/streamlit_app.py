@@ -10,20 +10,26 @@ import httpx
 import openai
 import streamlit as st
 from dotenv import load_dotenv
+from langgraph.checkpoint.memory import InMemorySaver
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from app.geodata import GeodataProviderError, Location  # noqa: E402
-from app.providers import PROVIDER_CHOICES, ROUTING_PROVIDER_CHOICES  # noqa: E402
+from app.providers import DATA_SOURCE_LABELS, format_provider_label  # noqa: E402
 from app.web.access import (  # noqa: E402
     DEFAULT_BYOK_BASE_URL,
     ByokCredentials,
     ResolvedModelConfig,
     resolve_model_config,
 )
-from app.web.cookies import read_saved_credentials, sync_credentials_cookies  # noqa: E402
+from app.web.cookies import (  # noqa: E402
+    read_saved_credentials,
+    read_saved_two_gis_key,
+    sync_credentials_cookies,
+    sync_two_gis_cookie,
+)
 from app.web.map_picker import render_interactive_map  # noqa: E402
 from app.web.service import MapPlace, RouteSummary, WebAgentResult, execute_web_query  # noqa: E402
 
@@ -62,33 +68,58 @@ def _preset_for_base_url(base_url: str) -> str:
     return "Свой URL"
 
 
+def _apply_location_preset() -> None:
+    preset_loc = st.session_state.location_preset
+    if preset_loc != "Свои координаты":
+        preset_lat, preset_lon = _LOCATION_PRESETS[preset_loc]
+        st.session_state.lat = preset_lat
+        st.session_state.lon = preset_lon
+
+
+def _sync_preset_with_coords() -> None:
+    preset_loc = st.session_state.get("location_preset", "Свои координаты")
+    if preset_loc == "Свои координаты":
+        return
+    preset_lat, preset_lon = _LOCATION_PRESETS[preset_loc]
+    if (
+        abs(float(st.session_state.lat) - preset_lat) > 1e-6
+        or abs(float(st.session_state.lon) - preset_lon) > 1e-6
+    ):
+        st.session_state.location_preset = "Свои координаты"
+
+
 def _init_session_state() -> None:
     if "messages" not in st.session_state:
         st.session_state.messages = []
+    if "agent_memory" not in st.session_state:
+        st.session_state.agent_memory = InMemorySaver()
+    if "thread_id" not in st.session_state:
+        st.session_state.thread_id = uuid.uuid4().hex
     if "lat" not in st.session_state:
         st.session_state.lat = 56.838011
     if "lon" not in st.session_state:
         st.session_state.lon = 60.597474
     if "location_preset" not in st.session_state:
         st.session_state.location_preset = "Екатеринбург — Площадь 1905 года"
-    if "last_preset" not in st.session_state:
-        st.session_state.last_preset = "Екатеринбург — Площадь 1905 года"
     if "pending_prompt" not in st.session_state:
         st.session_state.pending_prompt = None
-    if st.session_state.pop("reset_confirm_two_gis", False):
-        st.session_state.confirm_two_gis = False
-    elif "confirm_two_gis" not in st.session_state:
-        st.session_state.confirm_two_gis = False
     if "cookie_action" not in st.session_state:
         st.session_state.cookie_action = None
     if "cookie_feedback" not in st.session_state:
         st.session_state.cookie_feedback = None
+    if "two_gis_cookie_action" not in st.session_state:
+        st.session_state.two_gis_cookie_action = None
+    if "two_gis_cookie_feedback" not in st.session_state:
+        st.session_state.two_gis_cookie_feedback = None
 
     if st.session_state.pop("clear_byok_key", False):
         st.session_state.byok_api_key = ""
+    if st.session_state.pop("clear_two_gis_key", False):
+        st.session_state.byok_two_gis_api_key = ""
 
     if not st.session_state.get("cookies_loaded", False):
-        saved = read_saved_credentials(_request_cookies())
+        cookies = _request_cookies()
+        saved = read_saved_credentials(cookies)
         default_base_url = saved.base_url or DEFAULT_BYOK_BASE_URL
         default_model = saved.model or os.getenv("MODEL", "") or "gpt-4o-mini"
         st.session_state.byok_api_key = saved.api_key
@@ -96,6 +127,9 @@ def _init_session_state() -> None:
         st.session_state.byok_model = default_model
         st.session_state.last_byok_preset = _preset_for_base_url(default_base_url)
         st.session_state.byok_loaded_from_cookie = bool(saved.api_key)
+        saved_two_gis = read_saved_two_gis_key(cookies)
+        st.session_state.byok_two_gis_api_key = saved_two_gis
+        st.session_state.two_gis_loaded_from_cookie = bool(saved_two_gis)
         st.session_state.cookies_loaded = True
 
 
@@ -204,19 +238,12 @@ def _render_sidebar() -> dict[str, Any]:
 
         st.divider()
         st.subheader("Координаты")
-        preset_loc = st.selectbox(
+        st.selectbox(
             "Быстрая точка",
             options=tuple(_LOCATION_PRESETS.keys()),
             key="location_preset",
+            on_change=_apply_location_preset,
         )
-        if preset_loc != "Свои координаты":
-            preset_lat, preset_lon = _LOCATION_PRESETS[preset_loc]
-            if st.session_state.get("last_preset") != preset_loc:
-                st.session_state.lat = preset_lat
-                st.session_state.lon = preset_lon
-                st.session_state.last_preset = preset_loc
-        else:
-            st.session_state.last_preset = preset_loc
 
         col_lat, col_lon = st.columns(2)
         with col_lat:
@@ -226,6 +253,7 @@ def _render_sidebar() -> dict[str, Any]:
                 max_value=90.0,
                 format="%.6f",
                 key="lat",
+                on_change=_sync_preset_with_coords,
             )
         with col_lon:
             lon = st.number_input(
@@ -234,33 +262,107 @@ def _render_sidebar() -> dict[str, Any]:
                 max_value=180.0,
                 format="%.6f",
                 key="lon",
+                on_change=_sync_preset_with_coords,
             )
 
         st.divider()
         st.subheader("Источники геоданных")
-        provider_options = ("auto (osm)", *PROVIDER_CHOICES[1:])
-        selected_provider = st.selectbox("Поиск мест", options=provider_options)
-        requested_provider = (
-            None if selected_provider == "auto (osm)" else selected_provider
+        source_options = tuple(DATA_SOURCE_LABELS.keys())
+        requested_provider = st.selectbox(
+            "Поиск мест",
+            options=source_options,
+            format_func=lambda key: DATA_SOURCE_LABELS[key],
         )
 
-        routing_options = ("auto", *ROUTING_PROVIDER_CHOICES)
-        selected_routing = st.selectbox("Маршруты", options=routing_options)
-
-        confirm_two_gis = st.checkbox(
-            "Разрешить 1 запрос к 2ГИС API для следующего сообщения",
-            key="confirm_two_gis",
-            help="Защита от случайного расхода квоты 2ГИС: флаг сбрасывается после каждого запуска.",
+        routing_options = ("auto", *source_options)
+        selected_routing = st.selectbox(
+            "Маршруты",
+            options=routing_options,
+            format_func=lambda key: (
+                "Авто" if key == "auto" else DATA_SOURCE_LABELS[key]
+            ),
         )
 
-        structured_output = st.checkbox(
-            "Структурированный ответ (PlaceAnswer)",
-            value=False,
-            help="Полезно для точной привязки ID, но поддерживается не всеми моделями.",
-        )
+        uses_two_gis = requested_provider == "2gis" or selected_routing == "2gis"
+        two_gis_api_key = ""
+        if uses_two_gis:
+            two_gis_api_key = st.text_input(
+                "API-ключ 2GIS",
+                type="password",
+                key="byok_two_gis_api_key",
+                placeholder="Введите ключ 2GIS API...",
+            )
+            col_tg_save, col_tg_clear = st.columns(2)
+            with col_tg_save:
+                if st.button(
+                    "Сохранить в cookies",
+                    key="save_two_gis_cookie",
+                    width="stretch",
+                ):
+                    if not two_gis_api_key.strip():
+                        st.session_state.two_gis_cookie_feedback = (
+                            "warning",
+                            "Сначала введите API-ключ 2GIS.",
+                        )
+                    else:
+                        st.session_state.two_gis_cookie_action = {
+                            "id": uuid.uuid4().hex,
+                            "action": "set",
+                            "values": {"two_gis_api_key": two_gis_api_key.strip()},
+                        }
+                        st.session_state.two_gis_loaded_from_cookie = True
+                        st.session_state.two_gis_cookie_feedback = (
+                            "success",
+                            "Ключ 2GIS сохранён в cookies (на 30 дней).",
+                        )
+            with col_tg_clear:
+                if st.button(
+                    "Удалить cookies",
+                    key="clear_two_gis_cookie",
+                    width="stretch",
+                ):
+                    st.session_state.two_gis_cookie_action = {
+                        "id": uuid.uuid4().hex,
+                        "action": "clear",
+                    }
+                    st.session_state.clear_two_gis_key = True
+                    st.session_state.two_gis_loaded_from_cookie = False
+                    st.session_state.two_gis_cookie_feedback = (
+                        "info",
+                        "Сохранённый ключ 2GIS удалён из cookies.",
+                    )
+                    st.rerun()
+
+            pending_tg_action = st.session_state.get("two_gis_cookie_action")
+            tg_done = sync_two_gis_cookie(pending_tg_action)
+            if (
+                tg_done
+                and pending_tg_action
+                and tg_done.get("id") == pending_tg_action.get("id")
+            ):
+                st.session_state.two_gis_cookie_action = None
+
+            tg_feedback = st.session_state.get("two_gis_cookie_feedback")
+            if tg_feedback:
+                level, text = tg_feedback
+                if level == "success":
+                    st.success(text)
+                elif level == "info":
+                    st.info(text)
+                else:
+                    st.warning(text)
+            elif st.session_state.get("two_gis_loaded_from_cookie"):
+                st.caption("Ключ 2GIS подставлен из cookies браузера.")
+
+            st.caption(
+                "Ключ 2GIS не сохраняется на сервере. При сохранении в cookies "
+                "он хранится только в вашем браузере."
+            )
 
         if st.button("Очистить чат", width="stretch"):
             st.session_state.messages = []
+            st.session_state.agent_memory.delete_thread(st.session_state.thread_id)
+            st.session_state.thread_id = uuid.uuid4().hex
             st.rerun()
 
     return {
@@ -268,8 +370,7 @@ def _render_sidebar() -> dict[str, Any]:
         "location": Location(latitude=float(lat), longitude=float(lon)),
         "requested_provider": requested_provider,
         "requested_routing_provider": selected_routing,
-        "confirm_two_gis_calls": 1 if confirm_two_gis else 0,
-        "structured_output": structured_output,
+        "two_gis_api_key": two_gis_api_key,
     }
 
 
@@ -283,7 +384,7 @@ def _render_result_details(
         if route is not None:
             dest_label = f" до «{route.destination_name}»" if route.destination_name else ""
             st.markdown(
-                f"**Маршрут{dest_label}** ({route.mode}, источник: `{route.provider}`): "
+                f"**Маршрут{dest_label}** ({route.mode}, источник: `{format_provider_label(route.provider)}`): "
                 f"{route.total_distance_text}, ~{route.total_duration_text} — {route.summary}"
             )
         if places:
@@ -293,7 +394,7 @@ def _render_result_details(
                     "Тип": p.kind or "—",
                     "Адрес": p.address or "—",
                     "Расстояние (м)": p.distance_m if p.distance_m is not None else "—",
-                    "Источник": p.source or "—",
+                    "Источник": format_provider_label(p.source),
                 }
                 for p in places
             ]
@@ -332,6 +433,15 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
         st.error(_translate_config_error(str(exc)))
         return False
 
+    uses_two_gis = (
+        cfg["requested_provider"] == "2gis"
+        or cfg["requested_routing_provider"] == "2gis"
+    )
+    two_gis_key = cfg["two_gis_api_key"].strip() or None
+    if uses_two_gis and two_gis_key is None:
+        st.error("Введите API-ключ 2GIS в настройках.")
+        return False
+
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
@@ -345,8 +455,9 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
                     resolved_model,
                     requested_provider=cfg["requested_provider"],
                     requested_routing_provider=cfg["requested_routing_provider"],
-                    confirm_two_gis_calls=cfg["confirm_two_gis_calls"],
-                    structured_output=cfg["structured_output"],
+                    two_gis_api_key=two_gis_key,
+                    checkpointer=st.session_state.agent_memory,
+                    thread_id=st.session_state.thread_id,
                 )
             except Exception as exc:
                 error_text = _format_error(exc)
@@ -362,7 +473,7 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
             else:
                 st.markdown(result.answer_text)
                 st.caption(
-                    f"Источник данных: `{result.provider}` · Модель: `{resolved_model.model}`"
+                    f"Источник данных: `{format_provider_label(result.provider)}` · Модель: `{resolved_model.model}`"
                 )
                 _render_result_details(result.places, result.route)
                 st.session_state.messages.append(
@@ -375,9 +486,6 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
                         "route": result.route,
                     }
                 )
-            finally:
-                if cfg["confirm_two_gis_calls"] > 0:
-                    st.session_state.reset_confirm_two_gis = True
     return True
 
 
@@ -397,8 +505,8 @@ def main() -> None:
 
     st.title("LatLon Scout")
     st.caption(
-        "Геопространственный ИИ-агент на данных OpenStreetMap и 2ГИС: "
-        "поиск мест, инвентаризация объектов и построение маршрутов."
+        "Геопространственный ИИ-агент: "
+        "поиск мест, отслеживание трнанспорта и построение маршрутов."
     )
 
     current_location = Location(
@@ -416,7 +524,6 @@ def main() -> None:
         st.session_state.lat = picked.latitude
         st.session_state.lon = picked.longitude
         st.session_state.location_preset = "Свои координаты"
-        st.session_state.last_preset = "Свои координаты"
         st.rerun()
 
     st.caption(
@@ -437,7 +544,7 @@ def main() -> None:
             st.markdown(msg["content"])
             if msg["role"] == "assistant" and msg.get("provider"):
                 st.caption(
-                    f"Источник данных: `{msg['provider']}` · Модель: `{msg.get('model', '—')}`"
+                    f"Источник данных: `{format_provider_label(msg['provider'])}` · Модель: `{msg.get('model', '—')}`"
                 )
                 _render_result_details(msg.get("places", ()), msg.get("route"))
 

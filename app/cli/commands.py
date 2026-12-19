@@ -1,10 +1,12 @@
 import json
 import sys
+import uuid
 from argparse import Namespace
 from collections.abc import Sequence
 
 from app.agent.runner import run_agent
 from app.geodata import (
+    GeodataProviderError,
     Location,
     NearbyObject,
     ObjectInventoryProvider,
@@ -71,6 +73,58 @@ def ask_command(args: Namespace) -> str:
         structured_output=args.json,
         requested_routing_provider=args.routing_provider,
     )
+
+
+def chat_command(args: Namespace) -> str:
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    if args.lat is None or args.lon is None:
+        return (
+            "Share your location or provide latitude and longitude "
+            "with --lat and --lon."
+        )
+    location = _location(args)
+    memory = InMemorySaver()
+    thread_id = uuid.uuid4().hex
+    sys.stdout.write(
+        "Диалог с агентом. Команды: /reset — сбросить контекст, /exit — выйти.\n"
+    )
+    while True:
+        try:
+            sys.stdout.write("\nВы: ")
+            sys.stdout.flush()
+            question = sys.stdin.readline()
+        except KeyboardInterrupt:
+            sys.stdout.write("\n")
+            break
+        if not question:
+            break
+        question = question.strip()
+        if not question:
+            continue
+        if question in {"/exit", "/quit"}:
+            break
+        if question in {"/reset", "/clear"}:
+            memory.delete_thread(thread_id)
+            thread_id = uuid.uuid4().hex
+            sys.stdout.write("Контекст диалога очищен.\n")
+            continue
+        try:
+            answer = run_agent(
+                question,
+                location,
+                requested_provider=args.provider,
+                confirm_two_gis=_confirm_two_gis,
+                structured_output=args.json,
+                requested_routing_provider=args.routing_provider,
+                checkpointer=memory,
+                thread_id=thread_id,
+            )
+        except (GeodataProviderError, ValueError) as exc:
+            sys.stderr.write(f"Ошибка: {exc}\n")
+            continue
+        sys.stdout.write(f"\nАгент: {answer}\n")
+    return "Диалог завершён."
 
 
 def route_command(args: Namespace) -> str:

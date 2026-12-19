@@ -8,6 +8,8 @@ from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import httpx
+
 from app.geodata import GeodataProviderError, Location
 from app.providers.geojson import load_geojson_objects
 from app.providers.osm import (
@@ -29,7 +31,86 @@ from app.providers.osm_transit import (
 
 YEKATERINBURG_RELATION = 1104258
 DEFAULT_CITY_PBF = DEFAULT_OSM_DATABASE.with_name("ekb.osm.pbf")
+URAL_FED_DISTRICT_PBF_URL = (
+    "https://download.geofabrik.de/russia/ural-fed-district/"
+    "ural-fed-district-latest.osm.pbf"
+)
+_DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 logger = logging.getLogger(__name__)
+
+
+def download_osm_pbf(
+    url: str,
+    destination: Path,
+    *,
+    timeout: float = 60.0,
+) -> Path:
+    """Download an OSM PBF file atomically using streaming HTTP."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = destination.with_suffix(f"{destination.suffix}.part")
+    logger.info("Downloading OSM PBF from %s", url)
+    downloaded = 0
+    last_reported_mb = 0
+    try:
+        with httpx.stream(
+            "GET", url, follow_redirects=True, timeout=timeout
+        ) as response:
+            response.raise_for_status()
+            total_header = response.headers.get("Content-Length")
+            total_mb = (
+                int(total_header) / (1024 * 1024)
+                if total_header and total_header.isdigit()
+                else None
+            )
+            with temp_path.open("wb") as target:
+                for chunk in response.iter_bytes(chunk_size=_DOWNLOAD_CHUNK_SIZE):
+                    if not chunk:
+                        continue
+                    target.write(chunk)
+                    downloaded += len(chunk)
+                    current_mb = downloaded // (1024 * 1024)
+                    if current_mb >= last_reported_mb + 25:
+                        last_reported_mb = current_mb
+                        if total_mb is not None:
+                            logger.info(
+                                "Downloaded %d / %.0f MB", current_mb, total_mb
+                            )
+                        else:
+                            logger.info("Downloaded %d MB", current_mb)
+        temp_path.replace(destination)
+    except httpx.HTTPError as exc:
+        temp_path.unlink(missing_ok=True)
+        raise GeodataProviderError(
+            f"Failed to download OSM PBF from {url}: {exc}"
+        ) from exc
+    except BaseException:
+        temp_path.unlink(missing_ok=True)
+        raise
+    logger.info(
+        "Saved OSM PBF (%.1f MB) to %s", downloaded / (1024 * 1024), destination
+    )
+    return destination
+
+
+def download_and_import_osm(
+    *,
+    url: str = URAL_FED_DISTRICT_PBF_URL,
+    database: Path = DEFAULT_OSM_DATABASE,
+    city_pbf: Path = DEFAULT_CITY_PBF,
+    source: Path | None = None,
+    boundary_relation: int = YEKATERINBURG_RELATION,
+    timeout: float = 60.0,
+) -> int:
+    """Download the latest Ural Federal District PBF and build the SQLite catalog."""
+    if source is not None:
+        download_osm_pbf(url, source, timeout=timeout)
+        return import_osm(source, database, city_pbf, boundary_relation)
+
+    city_pbf.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".osm-download-", dir=city_pbf.parent) as tmp:
+        downloaded_pbf = Path(tmp) / "ural-fed-district-latest.osm.pbf"
+        download_osm_pbf(url, downloaded_pbf, timeout=timeout)
+        return import_osm(downloaded_pbf, database, city_pbf, boundary_relation)
 
 
 def import_osm(
@@ -155,20 +236,55 @@ def _osmium(*arguments: str | Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Import an OSM city extract into an SQLite catalog"
+        description="Download and/or import an OSM city extract into an SQLite catalog"
     )
-    parser.add_argument("source", type=Path, help="Source OSM PBF file")
+    parser.add_argument(
+        "source",
+        type=Path,
+        nargs="?",
+        help="Source OSM PBF file (omit when using --download)",
+    )
+    parser.add_argument(
+        "--download",
+        action="store_true",
+        help="Download the latest Ural Federal District PBF from Geofabrik and import it",
+    )
+    parser.add_argument(
+        "--url",
+        default=URAL_FED_DISTRICT_PBF_URL,
+        help="URL for --download (defaults to Geofabrik Ural Federal District latest)",
+    )
+    parser.add_argument(
+        "--keep-source",
+        type=Path,
+        default=None,
+        help="Save the downloaded region PBF to this path instead of deleting it",
+    )
     parser.add_argument("--database", type=Path, default=DEFAULT_OSM_DATABASE)
     parser.add_argument("--city-pbf", type=Path, default=DEFAULT_CITY_PBF)
     parser.add_argument(
         "--boundary-relation", type=int, default=YEKATERINBURG_RELATION
     )
     args = parser.parse_args()
+    if not args.download and args.source is None:
+        parser.error("Provide a source OSM PBF file or pass --download.")
+    if args.download and args.source is not None:
+        parser.error("Do not pass both a source file and --download.")
+
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
-        count = import_osm(
-            args.source, args.database, args.city_pbf, args.boundary_relation
-        )
+        if args.download:
+            count = download_and_import_osm(
+                url=args.url,
+                database=args.database,
+                city_pbf=args.city_pbf,
+                source=args.keep_source,
+                boundary_relation=args.boundary_relation,
+            )
+        else:
+            count = import_osm(
+                args.source, args.database, args.city_pbf, args.boundary_relation
+            )
     except (GeodataProviderError, OSError, sqlite3.Error, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     logger.info("Saved city extract to %s", args.city_pbf)

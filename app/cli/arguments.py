@@ -2,6 +2,7 @@ import argparse
 
 from app.cli.commands import (
     ask_command,
+    chat_command,
     collect_command,
     route_command,
     search_command,
@@ -36,16 +37,25 @@ def parse_args() -> argparse.Namespace:
         help="Track live trams and trolleybuses (Yekaterinburg only, ETTU)",
     )
     ask = commands.add_parser("ask", help="Ask the agent a question")
+    chat = commands.add_parser(
+        "chat", help="Start an interactive conversation with short-term memory"
+    )
 
-    for command in (search, collect, route, transit, ask):
+    for command in (search, collect, route, transit, ask, chat):
         command.add_argument(
-            "--lat", type=float, required=command is not ask, help="Latitude"
+            "--lat",
+            type=float,
+            required=command not in (ask, chat),
+            help="Latitude",
         )
         command.add_argument(
-            "--lon", type=float, required=command is not ask, help="Longitude"
+            "--lon",
+            type=float,
+            required=command not in (ask, chat),
+            help="Longitude",
         )
 
-    for command in (search, collect, ask):
+    for command in (search, collect, ask, chat):
         command.add_argument(
             "--provider", choices=PROVIDER_CHOICES, help="Choose the data source"
         )
@@ -88,15 +98,16 @@ def parse_args() -> argparse.Namespace:
     )
 
     collect.add_argument("--radius-m", type=int, default=DEFAULT_RADIUS_M)
-    ask.add_argument(
-        "--routing-provider",
-        choices=("auto", *ROUTING_PROVIDER_CHOICES),
-        default="auto",
-        help="Choose the routing backend for ask",
-    )
-    ask.add_argument(
-        "--json", action="store_true", help="Return a JSON answer with place IDs"
-    )
+    for command in (ask, chat):
+        command.add_argument(
+            "--routing-provider",
+            choices=("auto", *ROUTING_PROVIDER_CHOICES),
+            default="auto",
+            help="Choose the routing backend for the agent",
+        )
+        command.add_argument(
+            "--json", action="store_true", help="Return a JSON answer with place IDs"
+        )
     ask.add_argument("question", help="User question")
 
     transit.add_argument(
@@ -118,6 +129,7 @@ def parse_args() -> argparse.Namespace:
     route.set_defaults(handler=route_command)
     transit.set_defaults(handler=transit_command)
     ask.set_defaults(handler=ask_command)
+    chat.set_defaults(handler=chat_command)
 
     args = parser.parse_args()
     if (args.lat is None) != (args.lon is None):

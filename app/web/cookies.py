@@ -10,6 +10,7 @@ from app.web.access import ByokCredentials
 COOKIE_API_KEY = "latlon_byok_api_key"
 COOKIE_BASE_URL = "latlon_byok_base_url"
 COOKIE_MODEL = "latlon_byok_model"
+COOKIE_TWO_GIS_API_KEY = "latlon_byok_2gis_api_key"
 COOKIE_MAX_AGE_S = 30 * 24 * 60 * 60
 
 _COMPONENT_LOCK = Lock()
@@ -24,23 +25,25 @@ function writeCookie(name, value, maxAgeSeconds) {
 
 export default function(component) {
     const { data, setTriggerValue } = component;
-    if (!data || !data.id || !data.action) return;
+    if (!data || !data.id || !data.action || !data.names) return;
 
-    if (window.__latlonLastCookieActionId === data.id) {
+    const seen = (window.__latlonSeenCookieActions ||= {});
+    if (seen[data.id]) {
         return;
     }
-    window.__latlonLastCookieActionId = data.id;
+    seen[data.id] = true;
 
     const maxAge = Number(data.max_age_s || 0);
+    const values = data.values || {};
     if (data.action === "set") {
-        writeCookie(data.names.api_key, data.values.api_key || "", maxAge);
-        writeCookie(data.names.base_url, data.values.base_url || "", maxAge);
-        writeCookie(data.names.model, data.values.model || "", maxAge);
+        for (const [key, cookieName] of Object.entries(data.names)) {
+            writeCookie(cookieName, values[key] || "", maxAge);
+        }
         setTriggerValue("done", { id: data.id, action: "set" });
     } else if (data.action === "clear") {
-        writeCookie(data.names.api_key, "", 0);
-        writeCookie(data.names.base_url, "", 0);
-        writeCookie(data.names.model, "", 0);
+        for (const cookieName of Object.values(data.names)) {
+            writeCookie(cookieName, "", 0);
+        }
         setTriggerValue("done", { id: data.id, action: "clear" });
     }
 }
@@ -57,23 +60,56 @@ def read_saved_credentials(cookies: Mapping[str, str] | None) -> ByokCredentials
     return ByokCredentials(api_key=api_key, model=model, base_url=base_url)
 
 
+def read_saved_two_gis_key(cookies: Mapping[str, str] | None) -> str:
+    """Read and URL-decode a saved 2GIS API key from request cookies."""
+    if not cookies:
+        return ""
+    return _decode_cookie(cookies.get(COOKIE_TWO_GIS_API_KEY))
+
+
 def sync_credentials_cookies(
     action: dict[str, Any] | None,
     *,
     key: str = "byok_cookie_sync",
 ) -> dict[str, Any] | None:
     """Execute a pending browser cookie write or clear action via Streamlit."""
+    return _sync_cookies(
+        action,
+        names={
+            "api_key": COOKIE_API_KEY,
+            "base_url": COOKIE_BASE_URL,
+            "model": COOKIE_MODEL,
+        },
+        key=key,
+    )
+
+
+def sync_two_gis_cookie(
+    action: dict[str, Any] | None,
+    *,
+    key: str = "two_gis_cookie_sync",
+) -> dict[str, Any] | None:
+    """Execute a pending browser cookie write or clear action for the 2GIS key."""
+    return _sync_cookies(
+        action,
+        names={"two_gis_api_key": COOKIE_TWO_GIS_API_KEY},
+        key=key,
+    )
+
+
+def _sync_cookies(
+    action: dict[str, Any] | None,
+    *,
+    names: dict[str, str],
+    key: str,
+) -> dict[str, Any] | None:
     if action is None:
         return None
     component = _get_cookie_component()
     payload = {
         **action,
         "max_age_s": COOKIE_MAX_AGE_S,
-        "names": {
-            "api_key": COOKIE_API_KEY,
-            "base_url": COOKIE_BASE_URL,
-            "model": COOKIE_MODEL,
-        },
+        "names": names,
     }
     result = component(key=key, data=payload, on_done_change=lambda: None)
     done = getattr(result, "done", None)

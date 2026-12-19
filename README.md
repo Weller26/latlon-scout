@@ -11,15 +11,30 @@ uv pip install -r requirements.txt
 
 Для `ask` задайте `MODEL` и `LLM_API_KEY` в `.env` или окружении. Для OpenAI-совместимого сервиса укажите `LLM_BASE_URL`. Пример настроек есть в [.env.example](.env.example).
 
-## Как обновить базу
+## Подготовка и обновление данных OSM
 
-Установите `osmium-tool` и подставьте путь к нужному PBF УрФО.
+Для локального каталога установите `osmium-tool`.
+
+Автоматически скачать актуальный дамп Уральского федерального округа с Geofabrik и собрать все нужные данные (вырезку города, объекты, R-tree индекс и маршруты транспорта):
+
+```bash
+.venv/bin/python -m app.osm_import --download
+```
+
+Если нужно сохранить исходный PBF округа на диске, добавьте `--keep-source`:
+
+```bash
+.venv/bin/python -m app.osm_import --download \
+  --keep-source data/ural-fed-district/ural-fed-district-latest.osm.pbf
+```
+
+Импорт из уже скачанного локального PBF-файла:
 
 ```bash
 .venv/bin/python -m app.osm_import data/ural-fed-district/ural-fed-district-261127.osm.pbf
 ```
 
-Импорт создаёт `data/ekb/ekb-objects.sqlite3`. Для своей базы задайте `OSM_SQLITE_PATH`. SQLite и PBF исключены из Git через `.gitignore`. [Актуальный PBF УрФО.](https://download.geofabrik.de/russia/ural-fed-district/index.html)
+По умолчанию создаются `data/ekb/ekb-objects.sqlite3` и `data/ekb/ekb.osm.pbf`. Пути можно переопределить через флаги `--database` и `--city-pbf`, а путь к рабочей базе — через `OSM_SQLITE_PATH` (бэкенд OSM выбирается через `OSM_DATA_PROVIDER`: `auto`, `osm_sqlite`, `osm_geojson` или `overpass`). SQLite и PBF исключены из Git через `.gitignore`. [Актуальный PBF УрФО.](https://download.geofabrik.de/russia/ural-fed-district/index.html)
 
 ## Основные команды
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import ToolMessage
@@ -15,6 +14,7 @@ from app.web.access import ResolvedModelConfig, build_chat_model
 
 if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
+    from langgraph.types import Checkpointer
 
 
 @dataclass(frozen=True)
@@ -54,21 +54,6 @@ class WebAgentResult:
     route: RouteSummary | None
 
 
-class SingleUseConfirmation:
-    """Allow at most a fixed number of explicitly confirmed 2GIS API calls."""
-
-    def __init__(self, *, allowed_calls: int = 0) -> None:
-        self._remaining = max(0, allowed_calls)
-        self._lock = Lock()
-
-    def __call__(self) -> bool:
-        with self._lock:
-            if self._remaining <= 0:
-                return False
-            self._remaining -= 1
-            return True
-
-
 def execute_web_query(
     question: str,
     location: Location,
@@ -76,14 +61,17 @@ def execute_web_query(
     *,
     requested_provider: str | None = None,
     requested_routing_provider: str | None = None,
-    confirm_two_gis_calls: int = 0,
+    two_gis_api_key: str | None = None,
     structured_output: bool = False,
+    checkpointer: Checkpointer | None = None,
+    thread_id: str | None = None,
 ) -> WebAgentResult:
     """Execute a geospatial agent query with the resolved model configuration."""
     from langchain.agents.structured_output import StructuredOutputError
 
     model = build_chat_model(model_config)
-    confirmation = SingleUseConfirmation(allowed_calls=confirm_two_gis_calls)
+    normalized_two_gis_key = (two_gis_api_key or "").strip() or None
+    confirmation = (lambda: True) if normalized_two_gis_key else None
 
     try:
         with langfuse_trace("latlon-scout-web") as (trace, config):
@@ -103,6 +91,9 @@ def execute_web_query(
                 structured_output=structured_output,
                 config=config,
                 requested_routing_provider=requested_routing_provider,
+                checkpointer=checkpointer,
+                thread_id=thread_id,
+                two_gis_api_key=normalized_two_gis_key,
             )
             answer = execution.answer
             if answer is None:
