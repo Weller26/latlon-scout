@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Sequence
-from contextlib import nullcontext
 from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any
@@ -11,13 +9,12 @@ from typing import TYPE_CHECKING, Any
 from langchain_core.messages import ToolMessage
 
 from app.agent.answers import PlaceAnswer
-from app.agent.runner import invoke_agent
+from app.agent.runner import invoke_agent, langfuse_trace
 from app.geodata import Location
 from app.web.access import ResolvedModelConfig, build_chat_model
 
 if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
-    from langchain_core.runnables import RunnableConfig
 
 
 @dataclass(frozen=True)
@@ -84,26 +81,12 @@ def execute_web_query(
 ) -> WebAgentResult:
     """Execute a geospatial agent query with the resolved model configuration."""
     from langchain.agents.structured_output import StructuredOutputError
-    from langfuse import get_client
-    from langfuse.langchain import CallbackHandler
 
     model = build_chat_model(model_config)
-    tracing = bool(
-        os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY")
-    )
-    langfuse = get_client() if tracing else None
-    config: RunnableConfig = {"callbacks": [CallbackHandler()] if tracing else []}
-    observation = (
-        langfuse.start_as_current_observation(
-            name="latlon-scout-web", as_type="agent"
-        )
-        if langfuse is not None
-        else nullcontext()
-    )
     confirmation = SingleUseConfirmation(allowed_calls=confirm_two_gis_calls)
 
     try:
-        with observation as trace:
+        with langfuse_trace("latlon-scout-web") as (trace, config):
             if trace is not None:
                 trace.update(
                     input={"question": question},
@@ -157,9 +140,6 @@ def execute_web_query(
             )
     except StructuredOutputError as exc:
         raise ValueError("The model returned an invalid structured answer.") from exc
-    finally:
-        if langfuse is not None:
-            langfuse.flush()
 
 
 def extract_map_artifacts(

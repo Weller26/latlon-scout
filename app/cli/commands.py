@@ -12,11 +12,17 @@ from app.geodata import (
     RouteMode,
     RouteOptions,
     SearchOptions,
+    TransportMode,
     UnsupportedGeodataFilter,
     format_distance,
     format_duration,
 )
-from app.providers import build_provider, build_routing_provider
+from app.providers import (
+    build_live_transit_provider,
+    build_provider,
+    build_routing_provider,
+)
+from app.providers.ettu import TransitArrivalsResult
 
 _MODE_NAMES_RU = {
     RouteMode.WALKING: "Пешком",
@@ -81,6 +87,71 @@ def route_command(args: Namespace) -> str:
     if args.json:
         return route.model_dump_json(indent=2)
     return _format_route_text(route)
+
+
+def transit_command(args: Namespace) -> str:
+    location = _location(args)
+    provider = build_live_transit_provider()
+    result = provider.get_transit_status(
+        location,
+        mode=TransportMode(args.mode),
+        route_number=args.route,
+        stop_name=args.stop,
+        radius_m=args.radius_m,
+        limit=args.limit,
+    )
+    if args.json:
+        return result.model_dump_json(indent=2)
+    return _format_transit_text(result)
+
+
+def _format_transit_text(result: TransitArrivalsResult) -> str:
+    mode_ru = "Трамвай" if result.mode == TransportMode.TRAM else "Троллейбус"
+    route_label = f" №{result.route}" if result.route else ""
+    stop_label = (
+        f" до остановки «{result.target_stop_name}»"
+        if result.target_stop_name
+        else ""
+    )
+    lines = [
+        f"{mode_ru}{route_label}{stop_label} ({result.city}, источник: {result.provider})",
+        f"Время среза: {result.observed_at}",
+    ]
+    if result.arrivals:
+        lines.append("")
+        lines.append("Ближайшие прибытия:")
+        for item in result.arrivals:
+            v = item.vehicle
+            direction = v.direction_label or "направление не определено"
+            confirmed = "" if v.direction_confirmed else " (предположительно)"
+            eta = (
+                "уже на остановке"
+                if item.eta_s == 0
+                else f"~{format_duration(item.eta_s)}"
+            )
+            lines.append(
+                f"- Борт {v.board_num} ({direction}{confirmed}): {eta}, "
+                f"{item.stops_away} ост., {format_distance(item.distance_along_route_m)} "
+                f"— {v.position_description} (скорость {v.velocity_kmh:.0f} км/ч, "
+                f"GPS {v.gps_age_s} с назад)"
+            )
+    elif result.vehicles:
+        lines.append("")
+        lines.append("Ближайшие борты:")
+        for v in result.vehicles:
+            direction = v.direction_label or "направление не определено"
+            confirmed = "" if v.direction_confirmed else " (предположительно)"
+            heading = f", {v.heading_ru}" if v.heading_ru else ""
+            lines.append(
+                f"- {mode_ru} №{v.route}, борт {v.board_num} "
+                f"({direction}{confirmed}): {v.position_description} "
+                f"({format_distance(v.distance_from_user_m)} от вас, "
+                f"{v.velocity_kmh:.0f} км/ч{heading}, GPS {v.gps_age_s} с назад)"
+            )
+    for warning in result.warnings:
+        lines.append(f"Примечание: {warning}")
+    lines.append(f"Данные: {result.attribution.text} ({result.attribution.url})")
+    return "\n".join(lines)
 
 
 def _format_route_text(route: Route) -> str:

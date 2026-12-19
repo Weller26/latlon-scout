@@ -5,6 +5,7 @@ from app.cli.commands import (
     collect_command,
     route_command,
     search_command,
+    transit_command,
 )
 from app.geodata import (
     DEFAULT_LIMIT,
@@ -30,9 +31,13 @@ def parse_args() -> argparse.Namespace:
     route = commands.add_parser(
         "route", help="Build a route directly through a routing provider"
     )
+    transit = commands.add_parser(
+        "transit",
+        help="Track live trams and trolleybuses (Yekaterinburg only, ETTU)",
+    )
     ask = commands.add_parser("ask", help="Ask the agent a question")
 
-    for command in (search, collect, route, ask):
+    for command in (search, collect, route, transit, ask):
         command.add_argument(
             "--lat", type=float, required=command is not ask, help="Latitude"
         )
@@ -94,9 +99,24 @@ def parse_args() -> argparse.Namespace:
     )
     ask.add_argument("question", help="User question")
 
+    transit.add_argument(
+        "--mode",
+        choices=("tram", "trolleybus"),
+        default="tram",
+        help="Live transit mode (Yekaterinburg only)",
+    )
+    transit.add_argument("--route", help="Route number, e.g. 18 or 36")
+    transit.add_argument("--stop", help="Target stop name, e.g. Металлургов")
+    transit.add_argument("--radius-m", type=int, default=1500)
+    transit.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
+    transit.add_argument(
+        "--json", action="store_true", help="Return live transit data as JSON"
+    )
+
     search.set_defaults(handler=search_command, provider="osm")
     collect.set_defaults(handler=collect_command, provider="osm_sqlite")
     route.set_defaults(handler=route_command)
+    transit.set_defaults(handler=transit_command)
     ask.set_defaults(handler=ask_command)
 
     args = parser.parse_args()

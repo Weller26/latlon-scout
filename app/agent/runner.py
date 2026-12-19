@@ -1,18 +1,22 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
-from collections.abc import Sequence
-from contextlib import nullcontext
+import socket
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 from app.agent.answers import PlaceAnswer, SourceRequest
 from app.geodata import Location
 from app.prompts.prompts import SOURCE_REQUEST_PROMPT
 from app.providers import (
     Confirmation,
+    build_live_transit_provider,
     build_provider,
     build_routing_provider,
     is_osm_provider,
@@ -24,6 +28,8 @@ if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
     from langchain_core.runnables import RunnableConfig
 
+
+logger = logging.getLogger(__name__)
 
 _UNSUPPORTED_SOURCE = "С выбранным источником невозможно ответить на запрос."
 _OSM_ROUTING_SOURCES = {"osrm", "valhalla", "osm_transit"}
@@ -60,6 +66,78 @@ def create_model() -> BaseChatModel:
     )
 
 
+def _is_langfuse_enabled() -> bool:
+    flag = os.getenv("LANGFUSE_TRACING_ENABLED", "true").strip().lower()
+    if flag in {"0", "false", "no", "off"}:
+        return False
+    return bool(
+        os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY")
+    )
+
+
+def _is_langfuse_reachable(base_url: str, *, timeout: float = 0.5) -> bool:
+    parsed = urlparse(base_url)
+    host = parsed.hostname
+    if not host:
+        return False
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+@contextmanager
+def langfuse_trace(
+    name: str,
+) -> Iterator[tuple[Any | None, RunnableConfig]]:
+    """Start a Langfuse trace if configured and reachable; otherwise no-op."""
+    if not _is_langfuse_enabled():
+        yield None, {}
+        return
+
+    base_url = (
+        os.getenv("LANGFUSE_BASE_URL")
+        or os.getenv("LANGFUSE_HOST")
+        or "https://cloud.langfuse.com"
+    )
+    if not _is_langfuse_reachable(base_url):
+        logger.warning(
+            "Langfuse is unreachable at %s; continuing without tracing.",
+            base_url,
+        )
+        yield None, {}
+        return
+
+    try:
+        from langfuse import get_client
+        from langfuse.langchain import CallbackHandler
+
+        langfuse = get_client()
+        callbacks = [CallbackHandler()]
+        observation = langfuse.start_as_current_observation(
+            name=name, as_type="agent"
+        )
+    except Exception as exc:
+        logger.warning(
+            "Failed to initialize Langfuse tracing (%s); continuing without tracing.",
+            exc,
+        )
+        yield None, {}
+        return
+
+    config: RunnableConfig = {"callbacks": callbacks}
+    try:
+        with observation as trace:
+            yield trace, config
+    finally:
+        try:
+            langfuse.flush()
+        except Exception as exc:
+            logger.warning("Failed to flush Langfuse trace: %s", exc)
+
+
 def run_agent(
     question: str,
     location: Location,
@@ -70,21 +148,10 @@ def run_agent(
     requested_routing_provider: str | None = None,
 ) -> str:
     from langchain.agents.structured_output import StructuredOutputError
-    from langfuse import get_client
-    from langfuse.langchain import CallbackHandler
 
     model = create_model()
-    tracing = bool(
-        os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY")
-    )
-    langfuse = get_client() if tracing else None
-    config: RunnableConfig = {"callbacks": [CallbackHandler()] if tracing else []}
-    observation = (
-        langfuse.start_as_current_observation(name="latlon-scout", as_type="agent")
-        if langfuse is not None else nullcontext()
-    )
     try:
-        with observation as trace:
+        with langfuse_trace("latlon-scout") as (trace, config):
             if trace is not None:
                 trace.update(input={"question": question})
             execution = invoke_agent(
@@ -108,9 +175,6 @@ def run_agent(
         raise ValueError(
             "The model returned an invalid structured answer."
         ) from exc
-    finally:
-        if langfuse is not None:
-            langfuse.flush()
 
 
 def invoke_agent(
@@ -149,11 +213,17 @@ def invoke_agent(
     except ValueError:
         return _refusal(name, _UNSUPPORTED_SOURCE, structured_output)
 
+    live_transit_provider = (
+        build_live_transit_provider(catalog=catalog)
+        if is_osm_provider(name)
+        else None
+    )
     tools = build_tools(
         provider,
         name,
         routing_provider=routing_provider,
         routing_provider_name=routing_name,
+        live_transit_provider=live_transit_provider,
     )
     agent = build_agent(model, tools=tools, structured_output=structured_output)
     result = agent.invoke(

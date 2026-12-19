@@ -1,3 +1,5 @@
+from typing import Literal
+
 from langchain.tools import BaseTool, ToolRuntime, tool
 
 from app.geodata import (
@@ -22,6 +24,7 @@ from app.geodata import (
     format_distance,
     format_duration,
 )
+from app.providers.ettu import EttuRealtimeTransitProvider, LiveTransitMode
 
 
 def build_find_nearby_tool(
@@ -199,12 +202,119 @@ def build_route_tool(
     return build_route
 
 
+def build_live_transit_tool(
+    provider: EttuRealtimeTransitProvider,
+    provider_name: str = "ettu_ekb",
+) -> BaseTool:
+    """Create the live Yekaterinburg tram and trolleybus tracking tool."""
+
+    @tool(parse_docstring=True)
+    def get_ekb_live_transit(
+        runtime: ToolRuntime[Location],
+        mode: LiveTransitMode = "tram",
+        route_number: str | None = None,
+        stop_name: str | None = None,
+        radius_m: RadiusMeters = 1500,
+        limit: ResultLimit = DEFAULT_LIMIT,
+    ) -> dict:
+        """Find live positions and estimated arrivals of trams and trolleybuses in Yekaterinburg.
+
+        IMPORTANT: This tool works ONLY for Yekaterinburg (ETTU live feed) and
+        supports only 'tram' and 'trolleybus'. It does NOT work for other cities,
+        buses, or subway. Always rely on the computed position_description,
+        direction_label, stops_away, and eta_text instead of raw coordinates.
+
+        Args:
+            mode: Live transit type in Yekaterinburg ('tram' or 'trolleybus').
+            route_number: Optional route number, such as '18' or '36'.
+            stop_name: Optional target stop name, such as 'Металлургов'.
+            radius_m: Search radius in meters when route_number is omitted.
+            limit: Maximum number of arrivals and vehicles to return.
+        """
+        if runtime.context is None:
+            return {"error": "The user's location is missing. Ask them to share it."}
+        try:
+            result = provider.get_transit_status(
+                runtime.context,
+                mode=TransportMode(mode),
+                route_number=route_number,
+                stop_name=stop_name,
+                radius_m=radius_m,
+                limit=limit,
+            )
+        except (GeodataProviderError, ValueError) as exc:
+            error = _tool_error(provider_name, exc)
+            if "only for Yekaterinburg" in str(exc):
+                error["error_code"] = "unsupported_city"
+            return error
+
+        return {
+            "provider": result.provider,
+            "city": result.city,
+            "service_scope": result.service_scope,
+            "mode": result.mode.value,
+            "route": result.route,
+            "target_stop_name": result.target_stop_name,
+            "observed_at": result.observed_at,
+            "arrivals": [
+                {
+                    "board_num": item.vehicle.board_num,
+                    "route": item.vehicle.route,
+                    "direction_label": item.vehicle.direction_label,
+                    "direction_confirmed": item.vehicle.direction_confirmed,
+                    "position_description": item.vehicle.position_description,
+                    "target_stop_name": item.target_stop_name,
+                    "stops_away": item.stops_away,
+                    "distance_along_route_m": item.distance_along_route_m,
+                    "distance_along_route_text": format_distance(
+                        item.distance_along_route_m
+                    ),
+                    "eta_s": item.eta_s,
+                    "eta_text": (
+                        "уже на остановке"
+                        if item.eta_s == 0
+                        else f"~{format_duration(item.eta_s)}"
+                    ),
+                    "velocity_kmh": item.vehicle.velocity_kmh,
+                    "heading_ru": item.vehicle.heading_ru,
+                    "gps_age_s": item.vehicle.gps_age_s,
+                    "atime_local": item.vehicle.atime_local,
+                }
+                for item in result.arrivals
+            ],
+            "vehicles": [
+                {
+                    "board_num": vehicle.board_num,
+                    "route": vehicle.route,
+                    "direction_label": vehicle.direction_label,
+                    "direction_confirmed": vehicle.direction_confirmed,
+                    "position_description": vehicle.position_description,
+                    "distance_from_user_m": vehicle.distance_from_user_m,
+                    "distance_from_user_text": format_distance(
+                        vehicle.distance_from_user_m
+                    ),
+                    "velocity_kmh": vehicle.velocity_kmh,
+                    "heading_ru": vehicle.heading_ru,
+                    "gps_age_s": vehicle.gps_age_s,
+                    "atime_local": vehicle.atime_local,
+                    "location": vehicle.location.model_dump(mode="json"),
+                }
+                for vehicle in result.vehicles
+            ],
+            "warnings": result.warnings,
+            **_attribution_fields(result.attribution),
+        }
+
+    return get_ekb_live_transit
+
+
 def build_tools(
     provider: GeodataProvider,
     provider_name: str,
     *,
     routing_provider: RoutingProvider | None = None,
     routing_provider_name: str | None = None,
+    live_transit_provider: EttuRealtimeTransitProvider | None = None,
 ) -> list[BaseTool]:
     tools = [build_find_nearby_tool(provider, provider_name)]
     if isinstance(provider, ObjectInventoryProvider):
@@ -216,6 +326,8 @@ def build_tools(
                 routing_provider_name or provider_name,
             )
         )
+    if live_transit_provider is not None:
+        tools.append(build_live_transit_tool(live_transit_provider))
     return tools
 
 

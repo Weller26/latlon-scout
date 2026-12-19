@@ -13,6 +13,7 @@ from app.geodata import (
     RoutingProvider,
     UnsupportedGeodataFilter,
 )
+from app.providers.ettu import EttuRealtimeTransitProvider
 from app.providers.geojson import GeoJsonObjectsProvider
 from app.providers.osm import OSM_ATTRIBUTION
 from app.providers.osm_sqlite import SqliteObjectsProvider, configured_sqlite_path
@@ -175,4 +176,13 @@ def build_routing_provider(
     if is_osm_provider(name):
         return OsmRoutingProvider(catalog=catalog, default_engine=osm_engine)
     raise ValueError(f"Unsupported routing provider: {name}.")
+
+
+def build_live_transit_provider(
+    *, catalog: Path | None = None
+) -> EttuRealtimeTransitProvider:
+    """Create the Yekaterinburg-only ETTU live tram and trolleybus provider."""
+    return EttuRealtimeTransitProvider(
+        catalog_path=catalog if catalog is not None else configured_sqlite_path()
+    )
 
