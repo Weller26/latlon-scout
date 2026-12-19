@@ -43,8 +43,9 @@ _LOCATION_PRESETS: dict[str, tuple[float, float]] = {
 
 _QUICK_PROMPTS: tuple[str, ...] = (
     "Найди три ближайшие аптеки в радиусе 300 м.",
-    "Где рядом выпить кофе и потом сесть на трамвай?",
+    "Где можно рядом выпить кофе?",
     "Что интересного есть в радиусе 400 м?",
+    "Как добраться до центральной площади?"
 )
 
 
@@ -77,6 +78,18 @@ def _sync_preset_with_coords() -> None:
         st.session_state.location_preset = "Свои координаты"
 
 
+def _env_secret(name: str) -> str:
+    value = os.getenv(name, "").strip()
+    return "" if value in ("", "...") else value
+
+
+def _default_base_url_from_env() -> str:
+    raw = os.getenv("LLM_BASE_URL", "").strip().rstrip("/")
+    if raw in BYOK_BASE_URLS.values():
+        return raw
+    return DEFAULT_BYOK_BASE_URL
+
+
 def _init_session_state() -> None:
     if "messages" not in st.session_state:
         st.session_state.messages = []
@@ -93,13 +106,13 @@ def _init_session_state() -> None:
     if "pending_prompt" not in st.session_state:
         st.session_state.pending_prompt = None
     if "byok_api_key" not in st.session_state:
-        st.session_state.byok_api_key = ""
+        st.session_state.byok_api_key = _env_secret("LLM_API_KEY")
     if "byok_base_url" not in st.session_state:
-        st.session_state.byok_base_url = DEFAULT_BYOK_BASE_URL
+        st.session_state.byok_base_url = _default_base_url_from_env()
     if "byok_model" not in st.session_state:
-        st.session_state.byok_model = os.getenv("MODEL", "") or "gpt-4o-mini"
+        st.session_state.byok_model = _env_secret("MODEL") or "gpt-4o-mini"
     if "byok_two_gis_api_key" not in st.session_state:
-        st.session_state.byok_two_gis_api_key = ""
+        st.session_state.byok_two_gis_api_key = _env_secret("2GIS_API_KEY")
 
 
 def _render_sidebar() -> dict[str, Any]:
@@ -133,8 +146,9 @@ def _render_sidebar() -> dict[str, Any]:
             placeholder="gpt-4o-mini / deepseek/deepseek-v4.1-flash",
         )
         st.caption(
-            "Ключ хранится только в оперативной памяти текущей сессии "
-            "и стирается при перезагрузке страницы."
+            "Если `LLM_API_KEY`, `MODEL` и `LLM_BASE_URL` заданы в `.env`, они "
+            "подставляются автоматически (для локального использования). "
+            "Ключ хранится только в памяти сессии."
         )
 
         byok_creds = ByokCredentials(
@@ -200,8 +214,8 @@ def _render_sidebar() -> dict[str, Any]:
                 placeholder="Введите ключ 2GIS API...",
             )
             st.caption(
-                "Ключ 2GIS хранится только в оперативной памяти текущей сессии "
-                "и стирается при перезагрузке страницы."
+                "Если `2GIS_API_KEY` задан в `.env`, он подставляется автоматически. "
+                "Ключ не сохраняется в cookies и хранится только в памяти сессии."
             )
 
         if st.button("Очистить чат", width="stretch"):
