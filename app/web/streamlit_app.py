@@ -19,32 +19,26 @@ if str(_REPO_ROOT) not in sys.path:
 from app.geodata import GeodataProviderError, Location  # noqa: E402
 from app.providers import DATA_SOURCE_LABELS, format_provider_label  # noqa: E402
 from app.web.access import (  # noqa: E402
+    BYOK_BASE_URLS,
     DEFAULT_BYOK_BASE_URL,
     ByokCredentials,
     ResolvedModelConfig,
     resolve_model_config,
 )
-from app.web.cookies import (  # noqa: E402
-    read_saved_credentials,
-    read_saved_two_gis_key,
-    sync_credentials_cookies,
-    sync_two_gis_cookie,
-)
 from app.web.map_picker import render_interactive_map  # noqa: E402
-from app.web.service import MapPlace, RouteSummary, WebAgentResult, execute_web_query  # noqa: E402
+from app.web.service import (  # noqa: E402
+    MapPlace,
+    RouteSummary,
+    WebAgentResult,
+    execute_web_query,
+    sanitize_markdown_output,
+)
 
 _LOCATION_PRESETS: dict[str, tuple[float, float]] = {
     "Екатеринбург — Площадь 1905 года": (56.838011, 60.597474),
     "Екатеринбург — ЖД Вокзал": (56.858665, 60.605421),
     "Екатеринбург — УрФУ (ГУК)": (56.844028, 60.653915),
     "Свои координаты": (56.831126, 60.544944),
-}
-
-_BYOK_BASE_URLS: dict[str, str] = {
-    "Polza.ai": DEFAULT_BYOK_BASE_URL,
-    "OpenRouter": "https://openrouter.ai/api/v1",
-    "OpenAI": "https://api.openai.com/v1",
-    "Свой URL": "",
 }
 
 _QUICK_PROMPTS: tuple[str, ...] = (
@@ -54,18 +48,13 @@ _QUICK_PROMPTS: tuple[str, ...] = (
 )
 
 
-def _request_cookies() -> dict[str, str] | None:
-    try:
-        return dict(st.context.cookies)
-    except RuntimeError:
-        return None
-
-
-def _preset_for_base_url(base_url: str) -> str:
-    for label, url in _BYOK_BASE_URLS.items():
-        if url and url == base_url:
+def _preset_for_base_url(
+    base_url: str, options: dict[str, str]
+) -> str:
+    for label, url in options.items():
+        if url == base_url:
             return label
-    return "Свой URL"
+    return next(iter(options))
 
 
 def _apply_location_preset() -> None:
@@ -103,34 +92,14 @@ def _init_session_state() -> None:
         st.session_state.location_preset = "Екатеринбург — Площадь 1905 года"
     if "pending_prompt" not in st.session_state:
         st.session_state.pending_prompt = None
-    if "cookie_action" not in st.session_state:
-        st.session_state.cookie_action = None
-    if "cookie_feedback" not in st.session_state:
-        st.session_state.cookie_feedback = None
-    if "two_gis_cookie_action" not in st.session_state:
-        st.session_state.two_gis_cookie_action = None
-    if "two_gis_cookie_feedback" not in st.session_state:
-        st.session_state.two_gis_cookie_feedback = None
-
-    if st.session_state.pop("clear_byok_key", False):
+    if "byok_api_key" not in st.session_state:
         st.session_state.byok_api_key = ""
-    if st.session_state.pop("clear_two_gis_key", False):
+    if "byok_base_url" not in st.session_state:
+        st.session_state.byok_base_url = DEFAULT_BYOK_BASE_URL
+    if "byok_model" not in st.session_state:
+        st.session_state.byok_model = os.getenv("MODEL", "") or "gpt-4o-mini"
+    if "byok_two_gis_api_key" not in st.session_state:
         st.session_state.byok_two_gis_api_key = ""
-
-    if not st.session_state.get("cookies_loaded", False):
-        cookies = _request_cookies()
-        saved = read_saved_credentials(cookies)
-        default_base_url = saved.base_url or DEFAULT_BYOK_BASE_URL
-        default_model = saved.model or os.getenv("MODEL", "") or "gpt-4o-mini"
-        st.session_state.byok_api_key = saved.api_key
-        st.session_state.byok_base_url = default_base_url
-        st.session_state.byok_model = default_model
-        st.session_state.last_byok_preset = _preset_for_base_url(default_base_url)
-        st.session_state.byok_loaded_from_cookie = bool(saved.api_key)
-        saved_two_gis = read_saved_two_gis_key(cookies)
-        st.session_state.byok_two_gis_api_key = saved_two_gis
-        st.session_state.two_gis_loaded_from_cookie = bool(saved_two_gis)
-        st.session_state.cookies_loaded = True
 
 
 def _render_sidebar() -> dict[str, Any]:
@@ -138,27 +107,20 @@ def _render_sidebar() -> dict[str, Any]:
         st.header("Настройки")
         st.subheader("Модель и API-ключ")
 
-        preset_options = tuple(_BYOK_BASE_URLS.keys())
-        default_preset_idx = (
-            preset_options.index(st.session_state.last_byok_preset)
-            if st.session_state.get("last_byok_preset") in preset_options
-            else 0
+        base_url_options = BYOK_BASE_URLS
+        preset_options = tuple(base_url_options.keys())
+        current_preset = _preset_for_base_url(
+            st.session_state.byok_base_url, base_url_options
         )
         preset_name = st.selectbox(
             "Провайдер / Base URL",
             options=preset_options,
-            index=default_preset_idx,
+            index=preset_options.index(current_preset),
         )
-        if st.session_state.get("last_byok_preset") != preset_name:
-            if preset_name != "Свой URL":
-                st.session_state.byok_base_url = _BYOK_BASE_URLS[preset_name]
-            st.session_state.last_byok_preset = preset_name
+        base_url = base_url_options[preset_name]
+        st.session_state.byok_base_url = base_url
+        st.caption(f"Эндпоинт: `{base_url}`")
 
-        base_url = st.text_input(
-            "LLM Base URL",
-            key="byok_base_url",
-            placeholder="https://api.openai.com/v1",
-        )
         api_key = st.text_input(
             "API-ключ",
             type="password",
@@ -170,70 +132,15 @@ def _render_sidebar() -> dict[str, Any]:
             key="byok_model",
             placeholder="gpt-4o-mini / deepseek/deepseek-v4.1-flash",
         )
-
-        col_save, col_clear = st.columns(2)
-        with col_save:
-            if st.button("Сохранить в cookies", width="stretch"):
-                if not api_key.strip():
-                    st.session_state.cookie_feedback = (
-                        "warning",
-                        "Сначала введите API-ключ.",
-                    )
-                else:
-                    st.session_state.cookie_action = {
-                        "id": uuid.uuid4().hex,
-                        "action": "set",
-                        "values": {
-                            "api_key": api_key.strip(),
-                            "base_url": base_url.strip(),
-                            "model": model_name.strip(),
-                        },
-                    }
-                    st.session_state.byok_loaded_from_cookie = True
-                    st.session_state.cookie_feedback = (
-                        "success",
-                        "Ключ и настройки сохранены в cookies (на 30 дней).",
-                    )
-        with col_clear:
-            if st.button("Удалить cookies", width="stretch"):
-                st.session_state.cookie_action = {
-                    "id": uuid.uuid4().hex,
-                    "action": "clear",
-                }
-                st.session_state.clear_byok_key = True
-                st.session_state.byok_loaded_from_cookie = False
-                st.session_state.cookie_feedback = (
-                    "info",
-                    "Сохранённый ключ удалён из cookies.",
-                )
-                st.rerun()
-
-        pending_action = st.session_state.get("cookie_action")
-        done = sync_credentials_cookies(pending_action)
-        if done and pending_action and done.get("id") == pending_action.get("id"):
-            st.session_state.cookie_action = None
-
-        feedback = st.session_state.get("cookie_feedback")
-        if feedback:
-            level, text = feedback
-            if level == "success":
-                st.success(text)
-            elif level == "info":
-                st.info(text)
-            else:
-                st.warning(text)
-        elif st.session_state.get("byok_loaded_from_cookie"):
-            st.caption("Ключ подставлен из cookies браузера.")
-
         st.caption(
-            "Ключ не сохраняется на сервере. При сохранении в cookies он хранится "
-            "только в вашем браузере — используйте это на доверенном устройстве."
+            "Ключ хранится только в оперативной памяти текущей сессии "
+            "и стирается при перезагрузке страницы."
         )
 
         byok_creds = ByokCredentials(
             api_key=api_key,
             model=model_name,
-            base_url=base_url or None,
+            base_url=base_url,
         )
 
         st.divider()
@@ -292,71 +199,9 @@ def _render_sidebar() -> dict[str, Any]:
                 key="byok_two_gis_api_key",
                 placeholder="Введите ключ 2GIS API...",
             )
-            col_tg_save, col_tg_clear = st.columns(2)
-            with col_tg_save:
-                if st.button(
-                    "Сохранить в cookies",
-                    key="save_two_gis_cookie",
-                    width="stretch",
-                ):
-                    if not two_gis_api_key.strip():
-                        st.session_state.two_gis_cookie_feedback = (
-                            "warning",
-                            "Сначала введите API-ключ 2GIS.",
-                        )
-                    else:
-                        st.session_state.two_gis_cookie_action = {
-                            "id": uuid.uuid4().hex,
-                            "action": "set",
-                            "values": {"two_gis_api_key": two_gis_api_key.strip()},
-                        }
-                        st.session_state.two_gis_loaded_from_cookie = True
-                        st.session_state.two_gis_cookie_feedback = (
-                            "success",
-                            "Ключ 2GIS сохранён в cookies (на 30 дней).",
-                        )
-            with col_tg_clear:
-                if st.button(
-                    "Удалить cookies",
-                    key="clear_two_gis_cookie",
-                    width="stretch",
-                ):
-                    st.session_state.two_gis_cookie_action = {
-                        "id": uuid.uuid4().hex,
-                        "action": "clear",
-                    }
-                    st.session_state.clear_two_gis_key = True
-                    st.session_state.two_gis_loaded_from_cookie = False
-                    st.session_state.two_gis_cookie_feedback = (
-                        "info",
-                        "Сохранённый ключ 2GIS удалён из cookies.",
-                    )
-                    st.rerun()
-
-            pending_tg_action = st.session_state.get("two_gis_cookie_action")
-            tg_done = sync_two_gis_cookie(pending_tg_action)
-            if (
-                tg_done
-                and pending_tg_action
-                and tg_done.get("id") == pending_tg_action.get("id")
-            ):
-                st.session_state.two_gis_cookie_action = None
-
-            tg_feedback = st.session_state.get("two_gis_cookie_feedback")
-            if tg_feedback:
-                level, text = tg_feedback
-                if level == "success":
-                    st.success(text)
-                elif level == "info":
-                    st.info(text)
-                else:
-                    st.warning(text)
-            elif st.session_state.get("two_gis_loaded_from_cookie"):
-                st.caption("Ключ 2GIS подставлен из cookies браузера.")
-
             st.caption(
-                "Ключ 2GIS не сохраняется на сервере. При сохранении в cookies "
-                "он хранится только в вашем браузере."
+                "Ключ 2GIS хранится только в оперативной памяти текущей сессии "
+                "и стирается при перезагрузке страницы."
             )
 
         if st.button("Очистить чат", width="stretch"):
@@ -382,10 +227,16 @@ def _render_result_details(
         return
     with st.expander("Детали объектов и маршрута", expanded=False):
         if route is not None:
-            dest_label = f" до «{route.destination_name}»" if route.destination_name else ""
+            safe_dest = (
+                sanitize_markdown_output(route.destination_name)
+                if route.destination_name
+                else ""
+            )
+            dest_label = f" до «{safe_dest}»" if safe_dest else ""
+            safe_summary = sanitize_markdown_output(route.summary)
             st.markdown(
                 f"**Маршрут{dest_label}** ({route.mode}, источник: `{format_provider_label(route.provider)}`): "
-                f"{route.total_distance_text}, ~{route.total_duration_text} — {route.summary}"
+                f"{route.total_distance_text}, ~{route.total_duration_text} — {safe_summary}"
             )
         if places:
             rows = [
@@ -444,7 +295,7 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
 
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
-        st.markdown(prompt)
+        st.markdown(sanitize_markdown_output(prompt))
 
     with st.chat_message("assistant"):
         with st.spinner("Ищу места и строю ответ..."):
@@ -471,7 +322,8 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
                     }
                 )
             else:
-                st.markdown(result.answer_text)
+                safe_answer = sanitize_markdown_output(result.answer_text)
+                st.markdown(safe_answer)
                 st.caption(
                     f"Источник данных: `{format_provider_label(result.provider)}` · Модель: `{resolved_model.model}`"
                 )
@@ -479,7 +331,7 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
                 st.session_state.messages.append(
                     {
                         "role": "assistant",
-                        "content": result.answer_text,
+                        "content": safe_answer,
                         "provider": result.provider,
                         "model": resolved_model.model,
                         "places": result.places,
@@ -494,6 +346,12 @@ def _translate_config_error(message: str) -> str:
         "BYOK model settings are required.": "Укажите настройки модели.",
         "API key is required for BYOK mode.": "Введите ваш API-ключ.",
         "Model name is required for BYOK mode.": "Укажите название модели.",
+        "Selected LLM Base URL is not in the allowed list.": "Выбранный LLM Base URL не входит в разрешённый список.",
+        "LLM Base URL must use HTTPS.": "LLM Base URL должен использовать протокол HTTPS.",
+        "LLM Base URL must not contain credentials.": "LLM Base URL не должен содержать учётные данные.",
+        "LLM Base URL must not contain query or fragment.": "LLM Base URL не должен содержать параметры запроса или якорь.",
+        "LLM Base URL must include a hostname.": "LLM Base URL должен содержать имя хоста.",
+        "LLM Base URL must not target a private or local IP.": "LLM Base URL не может указывать на локальный или приватный IP-адрес.",
     }
     return translations.get(message, message)
 
@@ -541,7 +399,7 @@ def main() -> None:
 
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
+            st.markdown(sanitize_markdown_output(msg["content"]))
             if msg["role"] == "assistant" and msg.get("provider"):
                 st.caption(
                     f"Источник данных: `{format_provider_label(msg['provider'])}` · Модель: `{msg.get('model', '—')}`"

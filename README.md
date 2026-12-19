@@ -85,7 +85,7 @@ Overpass укажите `--provider overpass --kind organization`. Для пои
 .venv/bin/streamlit run app/web/streamlit_app.py
 ```
 
-Веб-интерфейс ([app/web/streamlit_app.py](app/web/streamlit_app.py)) позволяет выбрать точку кликом по интерактивной карте (Leaflet + OpenStreetMap) или ввести координаты вручную, указать свой `LLM Base URL`, модель и API-ключ (BYOK) и при желании сохранить их в cookies браузера на 30 дней.
+Веб-интерфейс ([app/web/streamlit_app.py](app/web/streamlit_app.py)) позволяет выбрать точку кликом по интерактивной карте (локально встроенный Leaflet + тайлы OpenStreetMap) или ввести координаты вручную, выбрать провайдера LLM из разрешённого списка и ввести модель и API-ключ (BYOK). Ключи хранятся только в оперативной памяти текущей сессии и стираются при перезагрузке страницы.
 
 Для построения маршрутов (`route` и инструмент агента `build_route`)
 поддерживаются режимы `walking`, `driving`, `cycling` и `public_transit`.

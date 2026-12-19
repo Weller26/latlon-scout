@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import ToolMessage
@@ -15,6 +19,90 @@ from app.web.access import ResolvedModelConfig, build_chat_model
 if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
     from langgraph.types import Checkpointer
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_MAX_TWO_GIS_CALLS_PER_TURN = 3
+_MAX_ALLOWED_TWO_GIS_CALLS_PER_TURN = 10
+_MARKDOWN_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\((?:[^()]+|\([^()]*\))*\)")
+_MARKDOWN_REF_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\[[^\]]*\]")
+_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]+)\]\(((?:[^()]+|\([^()]*\))*)\)")
+_MARKDOWN_REF_DEF_RE = re.compile(r"(?m)^[ \t]{0,3}\[[^\]]+\]:[ \t]*(\S+).*$")
+_UNSAFE_SCHEME_RE = re.compile(r"^(?:javascript|vbscript|data):", re.IGNORECASE)
+_RAW_SCHEME_LINK_RE = re.compile(r"\b(?:javascript|vbscript|data):[^\s<>()]+", re.IGNORECASE)
+
+
+class _TwoGISCallLimiter:
+    """Thread-safe counter limiting 2GIS API calls within one agent turn."""
+
+    def __init__(self, max_calls: int) -> None:
+        self._max_calls = max_calls
+        self._calls = 0
+        self._lock = Lock()
+
+    @property
+    def calls(self) -> int:
+        with self._lock:
+            return self._calls
+
+    def __call__(self) -> bool:
+        with self._lock:
+            if self._calls >= self._max_calls:
+                logger.warning(
+                    "Blocked 2GIS API call: per-turn limit (%d) reached.",
+                    self._max_calls,
+                )
+                return False
+            self._calls += 1
+            return True
+
+
+def max_two_gis_calls_per_turn() -> int:
+    """Read and clamp the per-turn 2GIS API call limit from environment."""
+    raw = os.getenv("WEB_MAX_2GIS_CALLS_PER_TURN", "").strip()
+    if not raw:
+        return DEFAULT_MAX_TWO_GIS_CALLS_PER_TURN
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_TWO_GIS_CALLS_PER_TURN
+    return max(1, min(value, _MAX_ALLOWED_TWO_GIS_CALLS_PER_TURN))
+
+
+def _is_unsafe_scheme(raw_url: str) -> bool:
+    return bool(_UNSAFE_SCHEME_RE.match(raw_url.strip().strip("<>")))
+
+
+def sanitize_markdown_output(text: str) -> str:
+    """Neutralize Markdown images and unsafe URI schemes while preserving regular links."""
+    if not text:
+        return ""
+
+    def _replace_image(match: re.Match[str]) -> str:
+        alt = match.group(1).strip()
+        return f"изображение удалено: {alt}" if alt else "изображение удалено"
+
+    def _replace_link(match: re.Match[str]) -> str:
+        label = match.group(1)
+        raw_target = match.group(2).strip()
+        url_part = raw_target.split(maxsplit=1)[0] if raw_target else ""
+        return label if _is_unsafe_scheme(url_part) else match.group(0)
+
+    def _replace_ref_def(match: re.Match[str]) -> str:
+        return "" if _is_unsafe_scheme(match.group(1)) else match.group(0)
+
+    cleaned = text
+    # Repeat image stripping to neutralize nested image-in-image constructs.
+    for _ in range(3):
+        updated = _MARKDOWN_IMAGE_RE.sub(_replace_image, cleaned)
+        updated = _MARKDOWN_REF_IMAGE_RE.sub(_replace_image, updated)
+        if updated == cleaned:
+            break
+        cleaned = updated
+    cleaned = _MARKDOWN_REF_DEF_RE.sub(_replace_ref_def, cleaned)
+    cleaned = _MARKDOWN_LINK_RE.sub(_replace_link, cleaned)
+    cleaned = _RAW_SCHEME_LINK_RE.sub("[ссылка удалена]", cleaned)
+    return cleaned
 
 
 @dataclass(frozen=True)
@@ -71,7 +159,11 @@ def execute_web_query(
 
     model = build_chat_model(model_config)
     normalized_two_gis_key = (two_gis_api_key or "").strip() or None
-    confirmation = (lambda: True) if normalized_two_gis_key else None
+    confirmation = (
+        _TwoGISCallLimiter(max_two_gis_calls_per_turn())
+        if normalized_two_gis_key
+        else None
+    )
 
     try:
         with langfuse_trace("latlon-scout-web") as (trace, config):
@@ -114,6 +206,7 @@ def execute_web_query(
                     ) or places
             else:
                 answer_text = str(answer)
+            answer_text = sanitize_markdown_output(answer_text)
 
             if trace is not None:
                 trace.update(

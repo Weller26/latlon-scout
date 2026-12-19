@@ -1,41 +1,8 @@
-const LEAFLET_CSS_ID = "latlon-leaflet-css";
-const LEAFLET_JS_ID = "latlon-leaflet-js";
-const LEAFLET_CSS_URL = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-const LEAFLET_JS_URL = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-
-function ensureLeafletLoaded() {
-    if (!document.getElementById(LEAFLET_CSS_ID)) {
-        const link = document.createElement("link");
-        link.id = LEAFLET_CSS_ID;
-        link.rel = "stylesheet";
-        link.href = LEAFLET_CSS_URL;
-        document.head.appendChild(link);
-    }
-
+function getLeaflet() {
     if (window.L) {
         return Promise.resolve(window.L);
     }
-
-    if (window.__latlonLeafletPromise) {
-        return window.__latlonLeafletPromise;
-    }
-
-    window.__latlonLeafletPromise = new Promise((resolve, reject) => {
-        const existing = document.getElementById(LEAFLET_JS_ID);
-        if (existing) {
-            existing.addEventListener("load", () => resolve(window.L));
-            existing.addEventListener("error", reject);
-            return;
-        }
-        const script = document.createElement("script");
-        script.id = LEAFLET_JS_ID;
-        script.src = LEAFLET_JS_URL;
-        script.async = true;
-        script.onload = () => resolve(window.L);
-        script.onerror = reject;
-        document.head.appendChild(script);
-    });
-    return window.__latlonLeafletPromise;
+    return Promise.reject(new Error("Bundled Leaflet library is unavailable."));
 }
 
 function buildPopupElement(title, lines) {
@@ -191,7 +158,7 @@ export default function(component) {
         canvas.__latlonCleanup = null;
     }
 
-    ensureLeafletLoaded()
+    getLeaflet()
         .then((L) => {
             if (disposed || !canvas.isConnected) return;
 

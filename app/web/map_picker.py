@@ -13,10 +13,24 @@ from app.web.service import MapPlace, RouteSummary
 _COMPONENT_LOCK = Lock()
 _COMPONENT: Any = None
 _ASSETS_DIR = Path(__file__).resolve().parent / "components" / "map_picker"
+_VENDOR_DIR = _ASSETS_DIR / "vendor"
 
 
 def _load_asset(filename: str) -> str:
     return (_ASSETS_DIR / filename).read_text(encoding="utf-8")
+
+
+def _load_leaflet_css() -> str:
+    return (_VENDOR_DIR / "leaflet.css").read_text(encoding="utf-8")
+
+
+def _load_leaflet_js() -> str:
+    script = (_VENDOR_DIR / "leaflet.js").read_text(encoding="utf-8")
+    lines = [
+        line for line in script.splitlines()
+        if not line.startswith("//# sourceMappingURL=")
+    ]
+    return "if (!window.L) {\n" + "\n".join(lines) + "\n}\n"
 
 
 @dataclass(frozen=True)
@@ -35,11 +49,13 @@ def _get_map_component() -> Any:
         if _COMPONENT is None:
             import streamlit as st
 
+            combined_css = _load_leaflet_css() + "\n" + _load_asset("styles.css")
+            combined_js = _load_leaflet_js() + "\n" + _load_asset("map.js")
             _COMPONENT = st.components.v2.component(
                 "latlon_scout_interactive_map",
                 html=_load_asset("index.html"),
-                css=_load_asset("styles.css"),
-                js=_load_asset("map.js"),
+                css=combined_css,
+                js=combined_js,
                 isolate_styles=False,
             )
     return _COMPONENT
