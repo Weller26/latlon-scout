@@ -9,7 +9,7 @@ Extract the geodata source explicitly requested in the user's question.
 - Use `2gis` for 2GIS, 2ГИС, ДубльГИС, or another spelling of that source.
 - Use `unsupported` for an explicitly requested source outside this list or
   a request that requires multiple distinct sources.
-- Use null when the user leaves the source open. A mention in a place name,
+- Use JSON `null` (never the string `"None"` or `"null"`) when the user leaves the source open. A mention in a place name,
   a casual comparison, or a source the user asks to avoid is not a request
   to use that source.
 

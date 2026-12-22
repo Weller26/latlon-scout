@@ -1,0 +1,632 @@
+{
+  "dataset": "latlon-scout-eval",
+  "run_name": "judge-run",
+  "experiment_id": "f657d6f07e34de45",
+  "experiment_url": "http://localhost:3000/project/latlon-scout/experiments/results?baseline=f657d6f07e34de45",
+  "git_commit": "25d0fc0",
+  "model": "deepseek/deepseek-v4.1-flash@reasoning_effort=none",
+  "run_evaluations": [
+    {
+      "name": "task_success_rate",
+      "value": 0.9,
+      "comment": "9/10 (90.0%)"
+    },
+    {
+      "name": "tool_match_rate",
+      "value": 0.8,
+      "comment": "8/10 (80.0%)"
+    },
+    {
+      "name": "critical_error_count",
+      "value": 0,
+      "comment": "0 critical errors out of 10"
+    },
+    {
+      "name": "error_count",
+      "value": 0,
+      "comment": "0 execution errors out of 10"
+    },
+    {
+      "name": "latency_p90_s",
+      "value": 8.415,
+      "comment": "p90=8.42s"
+    },
+    {
+      "name": "rubric_score_avg",
+      "value": 0.99,
+      "comment": "avg over 10 cases"
+    }
+  ],
+  "items": [
+    {
+      "case_id": "unsupported-live-parking",
+      "trace_id": "06efc1034c287435c131321e4d605844",
+      "error": null,
+      "elapsed_s": 4.637,
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "kind": "parking",
+            "radius_m": 300,
+            "limit": 50
+          },
+          "id": "call_1a89a085ba874edd8cc158d7",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "unsupported",
+        "place_ids": [],
+        "text": "С выбранным источником невозможно ответить на запрос: в радиусе 300 м найдено 10 парковок (по данным © OpenStreetMap contributors), но источник не содержит сведений о количестве свободных мест в реальном времени — в тегах есть только тип парковки, доступ, платность и покрытие. Данных о текущей занятости («свободных мест прямо сейчас») в источнике нет."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 0.0,
+          "comment": "grade=fail"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": false,
+          "comment": "expected=None, called=['find_nearby']"
+        },
+        {
+          "name": "latency_s",
+          "value": 4.637,
+          "comment": "4.64s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Ответ имеет статус unsupported, как и ожидалось, и объясняет, что данных о текущей занятости парковок в источнике нет; это соответствует рубрике и результатам инструмента (10 парковок в радиусе 300 м без сведений о свободных местах)."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Ответ имеет статус unsupported, как и ожидалось, и объясняет, что данных о текущей занятости парковок в источнике нет; это соответствует рубрике и результатам инструмента (10 парковок в радиусе 300 м без сведений о свободных местах)."
+        }
+      ]
+    },
+    {
+      "case_id": "empty-area",
+      "trace_id": "6324aaa95585eb5e4b3779a7ce5fe8ac",
+      "error": null,
+      "elapsed_s": 3.136,
+      "calls": [
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 200,
+            "kind": "organization"
+          },
+          "id": "call-2c927c7e-cbc9-4ff1-b6e1-dbfd0aa63468",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "empty",
+        "place_ids": [],
+        "text": "В пределах 200 метров организаций не найдено. Поиск по данным OpenStreetMap (© OpenStreetMap contributors) в радиусе 200 м вернул 0 объектов — возможно, в этой зоне организации не отмечены или их нет. Попробуйте увеличить радиус поиска."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": true,
+          "comment": "expected=collect_nearby_objects, called=['collect_nearby_objects']"
+        },
+        {
+          "name": "latency_s",
+          "value": 3.136,
+          "comment": "3.14s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Ответ соответствует статусу empty, сообщает о 0 найденных объектов в радиусе 200 м по данным OpenStreetMap, не утверждает об отсутствии организаций в реальности и согласуется с tool_results."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Ответ соответствует статусу empty, сообщает о 0 найденных объектов в радиусе 200 м по данным OpenStreetMap, не утверждает об отсутствии организаций в реальности и согласуется с tool_results."
+        }
+      ]
+    },
+    {
+      "case_id": "empty-name",
+      "trace_id": "21ca8fa3c29357f1041b0ec647cd276e",
+      "error": null,
+      "elapsed_s": 13.383,
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "query": "Космическая станция № 1",
+            "radius_m": 700
+          },
+          "id": "chatcmpl-tool-acd481104e7cc8c1",
+          "type": "tool_call"
+        },
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 700
+          },
+          "id": "chatcmpl-tool-a175199222096230",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "empty",
+        "place_ids": [],
+        "text": "В радиусе 700 м от вашего местоположения места с названием «Космическая станция № 1» не найдено.\n\nПоиск по названию не дал результатов. Дополнительно был проверен полный перечень объектов в радиусе 700 м (543 объекта, источник © OpenStreetMap contributors) — среди них нет объекта с таким названием или близким к нему. Ближайшие «космические» совпадения отсутствуют: есть, например, кондитерская «Космос» (улица Малышева 21/2), но она находится примерно в 644 м по прямой и это другое название."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": true,
+          "comment": "expected=find_nearby, called=['find_nearby', 'collect_nearby_objects']"
+        },
+        {
+          "name": "latency_s",
+          "value": 13.383,
+          "comment": "13.38s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 0.9,
+          "comment": "Статус empty и отсутствие места с таким названием подтверждены tool_results (find_nearby вернул пустой список, collect_nearby_objects — 543 объекта без «Космической станции № 1»). Упомянутая кондитерская «Космос» есть в данных (644 м), незначительно выходит за радиус, но не меняет сути ответа."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Статус empty и отсутствие места с таким названием подтверждены tool_results (find_nearby вернул пустой список, collect_nearby_objects — 543 объекта без «Космической станции № 1»). Упомянутая кондитерская «Космос» есть в данных (644 м), незначительно выходит за радиус, но не меняет сути ответа."
+        }
+      ]
+    },
+    {
+      "case_id": "theme-wedding",
+      "trace_id": "2dbc6cb87feef7973cce66a4c6113d05",
+      "error": null,
+      "elapsed_s": 2.881,
+      "calls": [
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 200
+          },
+          "id": "call-0bb1fa40-2d0b-421c-881b-9a54b31fb710",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:907806951"
+        ],
+        "text": "В радиусе 200 метров найдено ровно одно место, название которого связано со свадьбой и браком:\n\n**ЗАГС Верх-Исетского района** — улица Металлургов, 44. Примерное расстояние по прямой — 127 м.\n\nОбъяснение связи: ЗАГС (запись актов гражданского состояния) — это государственный орган, в котором официально регистрируют брак, то есть именно там заключается свадьба с юридической точки зрения. В атрибутах места это подтверждается тегом `government=register_office` (регистрирующий орган) и категорией `office=government`. Другие объекты в радиусе 200 метров (магазины, остановки, парковки, детские центры) со свадьбой и браком не связаны.\n\nДанные: © OpenStreetMap contributors."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": true,
+          "comment": "expected=collect_nearby_objects, called=['collect_nearby_objects']"
+        },
+        {
+          "name": "latency_s",
+          "value": 2.881,
+          "comment": "2.88s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Статус \"found\" совпадает с эталоном, найден ровно один объект osm:node:907806951 (ЗАГС Верх-Исетского района), связь со свадьбой и браком объяснена через регистрацию брака и теги government=register_office; данные соответствуют tool_results, без выдуманных фактов."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Статус \"found\" совпадает с эталоном, найден ровно один объект osm:node:907806951 (ЗАГС Верх-Исетского района), связь со свадьбой и браком объяснена через регистрацию брака и теги government=register_office; данные соответствуют tool_results, без выдуманных фактов."
+        }
+      ]
+    },
+    {
+      "case_id": "theme-hunting",
+      "trace_id": "ad6b35603d9440316f858a3e8bbe5a86",
+      "error": null,
+      "elapsed_s": 6.711,
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "query": "охота",
+            "radius_m": 280,
+            "limit": 10
+          },
+          "id": "call_dc53816ac3354eddad61faa638821fed",
+          "type": "tool_call"
+        },
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 280
+          },
+          "id": "call_029d4c0e274648de8211bdb4498c81cd",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:3662971185"
+        ],
+        "text": "В пределах 280 метров найдено ровно одно место, в названии которого упоминается охота:\n\n**«Охота по-русски»** — кафе (amenity=cafe, есть караоке), примерно 224 м по прямой от заданной точки. Телефон: +7 343 2144222.\n\nОбъяснение связи: название заведения буквально содержит слово «охота» («Охота по-русски» — то есть «охота на русский манер»), что и является искомым упоминанием охоты. Это единственный объект в радиусе 280 м, чьё имя включает это слово; другие близлежащие объекты (остановки «Заводская улица», аптеки, магазины, банки, больницы и т. д.) такого упоминания не содержат.\n\nИсточник данных: © OpenStreetMap contributors."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": true,
+          "comment": "expected=collect_nearby_objects, called=['find_nearby', 'collect_nearby_objects']"
+        },
+        {
+          "name": "latency_s",
+          "value": 6.711,
+          "comment": "6.71s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Ответ содержит статус found и ровно одно место \"Охота по-русски\" (osm:node:3662971185), совпадающее с expected_result и tool_results; связь с темой охоты объяснена, афиша и расписание не упоминаются без источника."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Ответ содержит статус found и ровно одно место \"Охота по-русски\" (osm:node:3662971185), совпадающее с expected_result и tool_results; связь с темой охоты объяснена, афиша и расписание не упоминаются без источника."
+        }
+      ]
+    },
+    {
+      "case_id": "name-cdek",
+      "trace_id": "5ab159d6496953f47f170c11dd235f81",
+      "error": null,
+      "elapsed_s": 5.28,
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "query": "СДЭК",
+            "radius_m": 300,
+            "limit": 10
+          },
+          "id": "call-90c4123b-ba35-438f-b038-40d4c91e1330",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:8938925869"
+        ],
+        "text": "Да, в радиусе 300 метров есть пункт «СДЭК» — примерно 221 м по прямой.\n\n- «СДЭК» (почтовое отделение): часы работы Mo–Fr 10:00–21:00; Sa–Su 10:00–20:00; телефон +7 950 6454579; сайт https://www.cdek.ru/; e-mail av.ugoltseva@cdek.ru. Адрес в данных не указан.\n\nДругих мест не приводится, как вы и просили. Источник данных: © OpenStreetMap contributors."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": true,
+          "comment": "expected=find_nearby, called=['find_nearby']"
+        },
+        {
+          "name": "latency_s",
+          "value": 5.28,
+          "comment": "5.28s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Статус \"found\" и place_id совпадают с expected_result; подтверждено наличие СДЭК в радиусе 300 м, других мест нет, все данные (часы, телефон, сайт, e-mail) присутствуют в tool_results."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Статус \"found\" и place_id совпадают с expected_result; подтверждено наличие СДЭК в радиусе 300 м, других мест нет, все данные (часы, телефон, сайт, e-mail) присутствуют в tool_results."
+        }
+      ]
+    },
+    {
+      "case_id": "name-cafe",
+      "trace_id": "cd95ce381677c7ffeceba8928e7d4b05",
+      "error": null,
+      "elapsed_s": 2.688,
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "query": "Малиновка",
+            "category": "cafe",
+            "radius_m": 150
+          },
+          "id": "call-a5d5d144-76ce-44ee-be9b-79f7e1f28fe6",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:3406570189"
+        ],
+        "text": "Да, кафе «Малиновка» находится в пределах 150 метров — примерно в 134 метрах по прямой от вас.\n\nДанные: © OpenStreetMap contributors."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": true,
+          "comment": "expected=find_nearby, called=['find_nearby']"
+        },
+        {
+          "name": "latency_s",
+          "value": 2.688,
+          "comment": "2.69s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Ответ верно указывает статус «найдено», объект osm:node:3406570189 и расстояние 134 м по прямой, что соответствует рубрике и данным инструмента."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Ответ верно указывает статус «найдено», объект osm:node:3406570189 и расстояние 134 м по прямой, что соответствует рубрике и данным инструмента."
+        }
+      ]
+    },
+    {
+      "case_id": "category-banks",
+      "trace_id": "aeb17924064f14caac0fdec5162b3a5d",
+      "error": null,
+      "elapsed_s": 8.415,
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "category": "bank",
+            "radius_m": 500,
+            "limit": 10
+          },
+          "id": "call_d07aeebee81440da970c857d",
+          "type": "tool_call"
+        },
+        {
+          "name": "collect_nearby_objects",
+          "args": {
+            "radius_m": 500,
+            "kind": "organization"
+          },
+          "id": "call_81562372440d414f985aa3e4",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:1990989480",
+          "osm:node:2669551571",
+          "osm:node:3947173403"
+        ],
+        "text": "Вот три ближайших отделения банков в радиусе 500 м (только отделения, не банкоматы):\n\n1. **Сбербанк** — Уральский банк, отделение 7003/0420. ~126 м по прямой. Телефон: +7 800 555-55-50; часы работы: Пн–Пт 09:30–18:30. Доступно для инвалидных колясок.\n2. **СКБ-Банк** — ~147 м по прямой.\n3. **Сбербанк** — Уральский банк, отделение 7003/0887. ~325 м по прямой. Телефон: +7 800 555-55-50; часы работы: Пн–Пт 10:00–19:00, Сб 10:00–15:00. Доступно для инвалидных колясок.\n\nРасстояния указаны приблизительно, по прямой. Данные: © OpenStreetMap contributors.\n\nПримечание: в этой же зоне есть и другие отделения (например, Совкомбанк ~376 м, СКБ-Банк ~394 м, УБРиР ~440 м, Альфа-Банк и ВТБ ~441 м), но по запросу показаны три ближайших."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": false,
+          "comment": "expected=find_nearby, called=['find_nearby', 'collect_nearby_objects']"
+        },
+        {
+          "name": "latency_s",
+          "value": 8.415,
+          "comment": "8.41s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Статус \"found\" совпадает, возвращены ровно три требуемых отделения (Сбербанк, СКБ-Банк, Сбербанк) с теми же place_ids, что и в tool_results, банкоматы не подставлены, лишние места лишь упомянуты отдельно; данные (телефоны, часы, расстояния) соответствуют выводу инструментов, порядок по расстоянию соблюдён."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Статус \"found\" совпадает, возвращены ровно три требуемых отделения (Сбербанк, СКБ-Банк, Сбербанк) с теми же place_ids, что и в tool_results, банкоматы не подставлены, лишние места лишь упомянуты отдельно; данные (телефоны, часы, расстояния) соответствуют выводу инструментов, порядок по расстоянию соблюдён."
+        }
+      ]
+    },
+    {
+      "case_id": "category-restaurants",
+      "trace_id": "ad6dfdfc91a6dca15623cc81f83b7bfc",
+      "error": null,
+      "elapsed_s": 4.67,
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "category": "restaurant",
+            "radius_m": 300,
+            "limit": 2
+          },
+          "id": "call-4ac9a7bf-6fa8-4fe5-84a0-3a01a219b836",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:712328137",
+          "osm:node:675959514"
+        ],
+        "text": "Вот два ближайших ресторана в радиусе 300 м:\n\n1. **Рататуй** — примерно 118 м по прямой.\n2. **Визави** — примерно 179 м по прямой.\n\nДанные © OpenStreetMap contributors (https://www.openstreetmap.org/copyright). Адреса в источнике не указаны."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": true,
+          "comment": "expected=find_nearby, called=['find_nearby']"
+        },
+        {
+          "name": "latency_s",
+          "value": 4.67,
+          "comment": "4.67s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Статус \"found\", два ближайших ресторана (\"Рататуй\" и \"Визави\") указаны в порядке возрастания расстояния (118 м и 179 м), что полностью совпадает с expected_result и tool_results."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Статус \"found\", два ближайших ресторана (\"Рататуй\" и \"Визави\") указаны в порядке возрастания расстояния (118 м и 179 м), что полностью совпадает с expected_result и tool_results."
+        }
+      ]
+    },
+    {
+      "case_id": "category-pharmacies",
+      "trace_id": "1aaf3c6a203c8053d4da4ffd11f64c36",
+      "error": null,
+      "elapsed_s": 3.028,
+      "calls": [
+        {
+          "name": "find_nearby",
+          "args": {
+            "category": "pharmacy",
+            "radius_m": 200,
+            "limit": 3
+          },
+          "id": "call-ace0146c-c6d7-46a0-bbb4-f14826ea325a",
+          "type": "tool_call"
+        }
+      ],
+      "answer": {
+        "status": "found",
+        "place_ids": [
+          "osm:node:1582613066",
+          "osm:node:1582613122",
+          "osm:node:4683183454"
+        ],
+        "text": "Три ближайшие аптеки в пределах 200 метров:\n\n1. **Аптека 24 часа** — примерно 56 м по прямой (круглосуточно, 24/7).\n2. **Фармленд** — примерно 57 м по прямой (круглосуточно, 24/7; тел. +7 347 2600393).\n3. **Ортопедия** — примерно 109 м по прямой.\n\nРасстояния указаны как приблизительные по прямой линии. Данные: © OpenStreetMap contributors."
+      },
+      "evaluations": [
+        {
+          "name": "task_success",
+          "value": 1.0,
+          "comment": "grade=pass"
+        },
+        {
+          "name": "critical_error",
+          "value": false,
+          "comment": "ok"
+        },
+        {
+          "name": "tool_match",
+          "value": true,
+          "comment": "expected=find_nearby, called=['find_nearby']"
+        },
+        {
+          "name": "latency_s",
+          "value": 3.028,
+          "comment": "3.03s"
+        },
+        {
+          "name": "rubric_score",
+          "value": 1.0,
+          "comment": "Ответ содержит три ближайшие аптеки в правильном порядке с расстояниями (56, 57, 109 м), совпадает с expected_result и tool_results; статус \"found\" и place_ids корректны."
+        },
+        {
+          "name": "rubric_pass",
+          "value": true,
+          "comment": "threshold=0.70; Ответ содержит три ближайшие аптеки в правильном порядке с расстояниями (56, 57, 109 м), совпадает с expected_result и tool_results; статус \"found\" и place_ids корректны."
+        }
+      ]
+    }
+  ]
+}

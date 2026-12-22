@@ -15,7 +15,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=appuser:appuser app ./app
-COPY --chown=appuser:appuser .streamlit ./.streamlit
 
 RUN mkdir -p /app/data && chown appuser:appuser /app/data
 
@@ -23,4 +22,4 @@ USER appuser
 
 EXPOSE 8501
 
-CMD ["streamlit", "run", "app/web/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+CMD ["streamlit", "run", "app/web/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true", "--server.enableCORS=true", "--server.enableXsrfProtection=true", "--browser.gatherUsageStats=false"]

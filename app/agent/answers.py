@@ -1,6 +1,13 @@
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 NonemptyText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1)
@@ -26,6 +33,14 @@ class SourceRequest(BaseModel):
     requires_complete_inventory: bool = Field(
         description="Whether the question requires exhaustive coverage."
     )
+
+    @field_validator("provider", mode="before")
+    @classmethod
+    def normalize_null_provider(cls, value: object) -> object:
+        """Convert stringified null placeholders from LLMs into None."""
+        if isinstance(value, str) and value.strip().lower() in {"", "none", "null"}:
+            return None
+        return value
 
 
 class PlaceSelection(BaseModel):

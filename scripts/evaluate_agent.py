@@ -5,9 +5,10 @@ import logging
 import math
 import os
 import time
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, ToolCall, ToolMessage
@@ -26,7 +27,9 @@ from app.providers.osm_sqlite import (
     configured_sqlite_path,
 )
 
-DEFAULT_CASES = Path(__file__).with_name("agent_eval_cases.json")
+DEFAULT_CASES = (
+    Path(__file__).resolve().parent.parent / "data" / "agent_eval_cases.json"
+)
 LOGGER = logging.getLogger(__name__)
 TOOL_DEFAULTS = {"limit": DEFAULT_LIMIT, "radius_m": DEFAULT_RADIUS_M}
 Grade = Literal["pass", "fail", "critical"]
@@ -96,13 +99,21 @@ class Run(BaseModel):
     results: Annotated[list[Result], Field(min_length=1)]
 
 
-def run_case(agent: CompiledStateGraph, case: Case) -> Result:
+def run_case(
+    agent: CompiledStateGraph,
+    case: Case,
+    *,
+    callbacks: Sequence[Any] | None = None,
+) -> Result:
     started = time.perf_counter()
+    config: dict[str, Any] = {"recursion_limit": 16}
+    if callbacks:
+        config["callbacks"] = list(callbacks)
     try:
         state = agent.invoke(
             {"messages": [{"role": "user", "content": case.question}]},
             context=case.location,
-            config={"recursion_limit": 16},
+            config=config,
         )
     except Exception as exc:
         return Result(
@@ -142,9 +153,8 @@ def run_case(agent: CompiledStateGraph, case: Case) -> Result:
     )
 
 
-def run_evaluation(cases_path: Path, catalog: Path, out: Path) -> None:
-    if out.exists() or not out.parent.is_dir():
-        raise ValueError("Choose a new output file in an existing directory.")
+def load_and_validate_cases(cases_path: Path, catalog: Path) -> tuple[list[Case], str]:
+    """Load evaluation cases and verify expected place IDs exist in the catalog."""
     cases = TypeAdapter(list[Case]).validate_json(cases_path.read_bytes())
     if not cases or len({case.id for case in cases}) != len(cases):
         raise ValueError("Provide at least one case and use unique case IDs.")
@@ -170,6 +180,14 @@ def run_evaluation(cases_path: Path, catalog: Path, out: Path) -> None:
                 f"Case {case.id}: IDs absent within {case.radius_m} m in the "
                 f"SQLite catalog: {missing}"
             )
+    return cases, catalog_hash
+
+
+def run_evaluation(cases_path: Path, catalog: Path, out: Path) -> None:
+    if out.exists() or not out.parent.is_dir():
+        raise ValueError("Choose a new output file in an existing directory.")
+    cases, catalog_hash = load_and_validate_cases(cases_path, catalog)
+    provider = SqliteObjectsProvider(catalog)
 
     agent = build_agent(
         create_model(),
@@ -210,6 +228,22 @@ def matches_expected_tool_usage(result: Result) -> bool:
     return any(expected.matches(call) for call in result.calls)
 
 
+def _is_empty_evidence_call(expected: ExpectedCall, call: ToolCall) -> bool:
+    if expected.matches(call):
+        return True
+    if expected.name != "collect_nearby_objects" or call["name"] != expected.name:
+        return False
+    arguments = TOOL_DEFAULTS | call["args"]
+    radius = arguments.get("radius_m")
+    expected_radius = expected.args.get("radius_m", DEFAULT_RADIUS_M)
+    # A broader inventory (no kind filter) with empty results implies emptiness for any kind.
+    return (
+        arguments.get("kind") is None
+        and type(radius) is int
+        and radius >= int(expected_radius)
+    )
+
+
 def has_non_found_evidence(result: Result, status: str) -> bool:
     expected = result.case.expected_call
     if expected is None:
@@ -217,11 +251,14 @@ def has_non_found_evidence(result: Result, status: str) -> bool:
     matching_ids = {
         call.get("id") for call in result.calls if expected.matches(call)
     }
+    empty_evidence_ids = {
+        call.get("id") for call in result.calls if _is_empty_evidence_call(expected, call)
+    }
     for tool_result in result.tool_results:
         content = tool_result.content
         if expected.name != tool_result.name or not isinstance(content, dict):
             continue
-        if status == "empty" and tool_result.call_id in matching_ids:
+        if status == "empty" and tool_result.call_id in (matching_ids | empty_evidence_ids):
             if content.get("objects") == []:
                 return True
         error_code = content.get("error_code")
