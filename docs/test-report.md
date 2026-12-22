@@ -1,6 +1,6 @@
 # Отчёт о тестировании LatLon Scout
 
-- **Хеш коммита:** `25d0fc0` (`main`)
+- **Хеш коммита:** `635c13a` (`main`)
 - **Модель агента:** `deepseek/deepseek-v4.1-flash@reasoning_effort=none`
 - **Инструменты:** `pytest`, `pytest-cov`, `Langfuse 5.2.0`
 
