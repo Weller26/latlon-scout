@@ -43,7 +43,9 @@ from app.web.service import (  # noqa: E402
     sanitize_markdown_output,
 )
 from app.web.transit import (  # noqa: E402
+    network_layers,
     render_transit_controls,
+    session_networks,
     session_transit_provider,
 )
 
@@ -498,10 +500,11 @@ def _render_workspace() -> None:
         longitude=float(st.session_state.lon),
     )
     map_slot = st.container()
+    networks = session_networks()
     with st.container(horizontal=True, vertical_alignment="center"):
         if st.button("Поиск по адресу", icon=":material/search:"):
             _render_address_search()
-        vehicles = render_transit_controls()
+        vehicles = render_transit_controls(networks)
         with st.popover("Примеры"):
             for preset in _QUICK_PROMPTS:
                 if st.button(preset, width="stretch"):
@@ -520,6 +523,7 @@ def _render_workspace() -> None:
             latest_places,
             latest_route,
             vehicles=vehicles,
+            networks=network_layers(networks),
             show_direction=st.session_state.get("show_transit_direction", True),
             key="interactive_map",
         )

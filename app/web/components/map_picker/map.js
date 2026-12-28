@@ -129,7 +129,40 @@ function updateVehicles(L, state, vehicles) {
     state.vehicleKey = key;
 }
 
+function updateNetwork(L, state, networks) {
+    const key = JSON.stringify(networks);
+    if (key === state.networkKey) return;
+    state.networkLayer.clearLayers();
+    const colors = { tram: "#7736ba", trolleybus: "#0369a1", bus: "#047857" };
+    const options = { renderer: state.networkRenderer, bubblingMouseEvents: false };
+
+    for (const { mode, lines } of networks) {
+        for (const [number, segments] of Object.entries(lines)) {
+            const title = `${vehicleNames[mode]} №${number}`;
+            L.polyline(segments, {
+                ...options, color: colors[mode], weight: 5, opacity: 0.7,
+            }).addTo(state.networkLayer).bindPopup(buildPopupElement(title, []));
+        }
+    }
+    for (const { mode, stops } of networks) {
+        for (const stop of stops) {
+            const lines = [
+                stop.direction,
+                [vehicleNames[mode], stop.routes.join(", ")].filter(Boolean).join(" · "),
+            ];
+            L.circleMarker(stop.position, {
+                ...options, color: colors[mode], radius: 4, weight: 2,
+                fillColor: "#fff", fillOpacity: 1,
+            }).addTo(state.networkLayer).bindPopup(
+                buildPopupElement(stop.name || "Остановка", lines)
+            );
+        }
+    }
+    state.networkKey = key;
+}
+
 function updateMapContent(L, state, data) {
+    updateNetwork(L, state, data.networks || []);
     state.map.getContainer().classList.toggle("latlon-directions", data.showDirection !== false);
     updateVehicles(L, state, data.vehicles || []);
     const origin = [data.origin.lat, data.origin.lon];
@@ -275,6 +308,8 @@ export default function(component) {
                 map,
                 originMarker,
                 overlayLayer,
+                networkRenderer: L.canvas({ padding: 0.25 }),
+                networkLayer: L.layerGroup().addTo(map),
                 vehicleLayer: L.layerGroup().addTo(map),
                 setTriggerValue,
                 isDragging: false,

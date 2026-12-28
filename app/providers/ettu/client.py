@@ -162,8 +162,18 @@ def fetch_http_snapshot(
     base_url: str, mode: TransportMode, *, timeout_s: float
 ) -> RawSnapshot:
     """Fetch live vehicle boards from the open ETTU HTTP endpoint."""
-    url = base_url + ENDPOINT_BY_MODE[mode]
-    params = None if mode == TransportMode.BUS else {"apiKey": "111", "order": "1"}
+    return fetch_ettu_json(base_url, ENDPOINT_BY_MODE[mode], timeout_s=timeout_s)
+
+
+def fetch_ettu_json(
+    base_url: str, path: str, *, timeout_s: float
+) -> RawSnapshot:
+    params = None
+    if path.startswith("/api/v2/"):
+        params = {"apiKey": "111"}
+        if path.endswith("/boards/"):
+            params["order"] = "1"
+    url = base_url + path
     headers = {
         "User-Agent": _USER_AGENT,
         "Accept": "application/json, text/javascript, */*; q=0.01",
@@ -207,7 +217,7 @@ def fetch_http_snapshot(
         )
 
     reference_time = _parse_http_date(response.headers.get("Date"))
-    logger.debug("Fetched ETTU HTTP snapshot mode=%s", mode.value)
+    logger.debug("Fetched ETTU data path=%s", path)
     return RawSnapshot(payload=payload, reference_time=reference_time)
 
 

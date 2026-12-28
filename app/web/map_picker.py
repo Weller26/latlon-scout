@@ -69,6 +69,7 @@ def render_interactive_map(
     route: RouteSummary | None = None,
     *,
     vehicles: Sequence[tuple[TransportMode, ParsedVehicle]] = (),
+    networks: Sequence[dict[str, Any]] = (),
     show_direction: bool = True,
     key: str = "interactive_map",
 ) -> PickedPoint | None:
@@ -76,6 +77,7 @@ def render_interactive_map(
     payload: dict[str, Any] = {
         "origin": {"lat": origin.latitude, "lon": origin.longitude},
         "showDirection": show_direction,
+        "networks": networks,
         "vehicles": [
             {
                 "mode": mode.value,
