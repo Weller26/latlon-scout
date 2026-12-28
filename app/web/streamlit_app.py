@@ -18,6 +18,15 @@ if str(_REPO_ROOT) not in sys.path:
 
 from app.geodata import GeodataProviderError, Location  # noqa: E402
 from app.providers import DATA_SOURCE_LABELS, format_provider_label  # noqa: E402
+from app.providers.geocoding import (  # noqa: E402
+    DEFAULT_NOMINATIM_URL,
+    AddressMatch,
+    GeocodingHTTPError,
+    RateLimitError,
+    local_nominatim_ready,
+    search_geoapify,
+    search_nominatim,
+)
 from app.web.access import (  # noqa: E402
     BYOK_BASE_URLS,
     DEFAULT_BYOK_BASE_URL,
@@ -113,6 +122,102 @@ def _init_session_state() -> None:
         st.session_state.byok_model = _env_secret("MODEL") or "gpt-4o-mini"
     if "byok_two_gis_api_key" not in st.session_state:
         st.session_state.byok_two_gis_api_key = _env_secret("2GIS_API_KEY")
+
+
+@st.cache_data(ttl=3600, max_entries=256, show_spinner=False)
+def _cached_nominatim(query: str, base_url: str) -> list[AddressMatch]:
+    return search_nominatim(query, base_url)
+
+
+def _select_address(match: AddressMatch) -> None:
+    st.session_state.lat = match.latitude
+    st.session_state.lon = match.longitude
+    st.session_state.location_preset = "Свои координаты"
+    st.session_state.pop("address_results", None)
+
+
+@st.cache_data(ttl=5, show_spinner=False)
+def _local_search_ready(url: str) -> bool:
+    return local_nominatim_ready(url)
+
+
+def _render_address_search() -> None:
+    local_url = _env_secret("LOCAL_NOMINATIM_URL").rstrip("/")
+    local_label = "OSM Nominatim (локальный)"
+    providers = ["OSM Nominatim (публичный API)", "Geoapify"]
+    if local_url:
+        providers.insert(1, local_label)
+    provider = st.selectbox(
+        "Сервис поиска адресов",
+        providers,
+        on_change=lambda: st.session_state.pop("address_results", None),
+    )
+    api_key = ""
+    local = provider == local_label
+    if local:
+        if st.button("Проверить подключение"):
+            _local_search_ready.clear(local_url)
+        if not _local_search_ready(local_url):
+            st.warning(
+                "Локальный Nominatim недоступен. Возможно, ещё идёт импорт данных. "
+                "Проверьте логи контейнера или выберите публичный API."
+            )
+            return
+        st.caption("Локальный Nominatim готов. Поиск по загруженному региону.")
+    elif provider == "Geoapify":
+        api_key = _env_secret("GEOAPIFY_API_KEY") or st.text_input(
+            "Ключ Geoapify", type="password"
+        ).strip()
+        st.caption("Powered by [Geoapify](https://www.geoapify.com/)")
+    else:
+        st.caption(
+            "[Правила Nominatim](https://operations.osmfoundation.org/policies/nominatim/) "
+            "· Не отправляйте персональные или конфиденциальные данные."
+        )
+    with st.form("address_search"):
+        field, action = st.columns([4, 1], vertical_alignment="bottom")
+        address = field.text_input(
+            "Адрес", placeholder="Екатеринбург, проспект Ленина, 24А",
+            max_chars=250,
+        )
+        submitted = action.form_submit_button("Найти", use_container_width=True)
+
+    if submitted:
+        st.session_state.pop("address_results", None)
+        query = " ".join(address.split())
+        if not query:
+            st.warning("Введите адрес.")
+            return
+        if provider == "Geoapify" and not api_key:
+            st.warning("Укажите API-ключ Geoapify.")
+            return
+        try:
+            with st.spinner("Ищем адрес…"):
+                if provider == "Geoapify":
+                    matches = search_geoapify(query, api_key)
+                else:
+                    url = local_url if local else DEFAULT_NOMINATIM_URL
+                    matches = _cached_nominatim(query, url)
+        except RateLimitError:
+            st.warning("Достигнут лимит запросов. Повторите поиск позже.")
+            return
+        except GeocodingHTTPError as exc:
+            st.error(f"{provider} вернул ошибку HTTP {exc.status_code}.")
+            return
+        except GeodataProviderError:
+            st.error(f"Не удалось получить корректный ответ от {provider}.")
+            return
+        if not matches:
+            st.info("Адрес не найден. Уточните город, улицу или номер дома.")
+        st.session_state.address_results = matches
+
+    for index, match in enumerate(st.session_state.get("address_results", [])):
+        st.button(
+            f"{match.address} · {match.latitude:.6f}, {match.longitude:.6f}",
+            key=f"address_match_{index}",
+            on_click=_select_address,
+            args=(match,),
+        )
 
 
 def _render_sidebar() -> dict[str, Any]:
@@ -378,9 +483,10 @@ def main() -> None:
     st.title("LatLon Scout")
     st.caption(
         "Геопространственный ИИ-агент: "
-        "поиск мест, отслеживание трнанспорта и построение маршрутов."
+        "поиск мест, отслеживание транспорта и построение маршрутов."
     )
 
+    _render_address_search()
     current_location = Location(
         latitude=float(st.session_state.lat),
         longitude=float(st.session_state.lon),

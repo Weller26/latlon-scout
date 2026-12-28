@@ -125,6 +125,6 @@ with os.fdopen(fd, "w", encoding="utf-8") as fh:
     fh.write(content)
 PY
         echo "    Generated langfuse/.env with random secrets (mode 600)."
-        echo "    Start Langfuse with: docker compose -f langfuse/docker-compose.yml --env-file langfuse/.env up -d"
+        echo "    Start Langfuse with: docker compose -f compose.yaml -f compose.langfuse.yaml up -d"
     fi
 fi

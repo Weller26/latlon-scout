@@ -1,0 +1,18 @@
+services:
+  latlon-scout:
+    environment:
+      LOCAL_NOMINATIM_URL: http://nominatim:8080
+
+  nominatim:
+    image: mediagis/nominatim:5.3
+    shm_size: 1gb
+    environment:
+      PBF_URL: https://download.geofabrik.de/russia/ural-fed-district-latest.osm.pbf
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - nominatim-data:/var/lib/postgresql/16/main
+    restart: unless-stopped
+
+volumes:
+  nominatim-data:

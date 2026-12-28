@@ -4,7 +4,7 @@
 
 ## Локальный запуск в Docker Compose
 
-1. Создайте `.env` из примера и заполните ключи:
+1. Если файла `.env` ещё нет, создайте его из примера и заполните ключи.
 
 ```bash
 cp .env.example .env
@@ -25,10 +25,10 @@ docker compose up --build -d
 
 ```bash
 # Скачать и собрать локальный каталог OSM в ./data
-docker compose exec latlon-scout python -m app.osm_import --download
+docker compose exec --user appuser latlon-scout python -m app.osm_import --download
 
 # Запустить разовый CLI-запрос внутри контейнера
-docker compose exec latlon-scout python -m app ask \
+docker compose exec --user appuser latlon-scout python -m app ask \
   --lat 56.838011 --lon 60.597474 'Найди три ближайшие аптеки в радиусе 300 м.'
 
 # Логи и остановка
@@ -36,7 +36,42 @@ docker compose logs -f
 docker compose down
 ```
 
-Если Langfuse запущен на хосте (`127.0.0.1:3000`), для доступа из контейнера укажите в `.env` `LANGFUSE_BASE_URL=http://host.docker.internal:3000`.
+### Состав Docker Compose
+
+По умолчанию запускается один контейнер `latlon-scout`. Скрипт
+`scripts/entrypoint.sh` готовит каталог данных и запускает Streamlit от
+имени `appuser`. Для команд через `docker compose exec` указывайте
+`--user appuser`, поскольку они обходят скрипт запуска.
+Поиск адресов использует публичный API Nominatim.
+Настройки Langfuse для этого запуска не нужны.
+
+Дополнительные файлы подключаются к основному через `-f`. Для остановки
+используйте тот же набор файлов с командой `down` без `-v`, чтобы сохранить тома.
+
+```bash
+# Приложение с локальным Langfuse и его хранилищами
+docker compose -f compose.yaml -f compose.langfuse.yaml up -d
+
+# Приложение с локальным Nominatim
+docker compose -f compose.yaml -f compose.nominatim.yaml up -d
+
+# Все сервисы
+docker compose -f compose.yaml -f compose.langfuse.yaml -f compose.nominatim.yaml up -d
+```
+
+При переходе с прежнего полного запуска сначала остановите старый состав.
+Обычный `up` сам по себе не останавливает ранее созданные сервисы.
+
+```bash
+docker compose -f compose.yaml -f compose.langfuse.yaml -f compose.nominatim.yaml down
+docker compose up -d --build
+```
+
+Для локального Langfuse нужны настройки в `langfuse/.env` и ключи проекта в
+окружении приложения. Файл `compose.langfuse.yaml` включает трассировку и
+задаёт внутренний адрес Langfuse. Для внешнего сервера укажите
+`LANGFUSE_TRACING_ENABLED=true`, `LANGFUSE_BASE_URL` и ключи в окружении
+приложения, затем запустите обычный Compose без дополнительных файлов.
 
 ## Локальная установка (без Docker)
 
@@ -129,3 +164,65 @@ Overpass укажите `--provider overpass --kind organization`. Для пои
 или `osrm`) и локальную сеть маршрутов общественного транспорта из SQLite
 (`osm_transit`); при выборе `2gis` используются API маршрутизации 2ГИС (с
 подтверждением каждого запроса).
+
+### Поиск адреса на карте
+
+Выберите сервис, укажите город, улицу и дом, нажмите
+«Найти» или Enter. Нажмите на один из пяти предложенных вариантов, чтобы
+перенести синюю точку и использовать эти координаты в следующем запросе.
+Для поиска адреса ключи LLM и 2ГИС не нужны.
+
+- По умолчанию используется [публичный Nominatim](https://operations.osmfoundation.org/policies/nominatim/).
+  Не передавайте личные и конфиденциальные данные. Разрешён ручной поиск
+  без автодополнения. Лимит в один запрос в секунду действует на всё приложение.
+  Приложение ограничивает запросы в пределах одного процесса и кеширует
+  ответы на час. Для нескольких реплик используйте собственный сервер или
+  общий прокси с ограничением частоты запросов.
+- Для [Geoapify](https://www.geoapify.com/) укажите ключ в интерфейсе
+  или задайте переменную окружения `GEOAPIFY_API_KEY`. Квота серверного
+  ключа будет общей для всех пользователей.
+
+### Собственный Nominatim
+
+В корне проекта запустите Docker Compose. При первом запуске контейнер
+[mediagis/nominatim](https://github.com/mediagis/nominatim-docker) скачает
+[данные УрФО](https://download.geofabrik.de/russia/ural-fed-district.html)
+и построит индекс. Для другого региона замените `PBF_URL` до первого запуска.
+
+```bash
+docker compose -f compose.yaml -f compose.nominatim.yaml up -d --build
+docker compose -f compose.yaml -f compose.nominatim.yaml logs -f --tail=60 nominatim
+```
+
+Если используете Langfuse, добавьте `-f compose.langfuse.yaml` перед `up`.
+Для выхода из просмотра логов нажмите Ctrl+C. Контейнер продолжит работу.
+При повторном запуске Compose использует существующий том. Если загрузка
+прервалась, проверьте свободное место и последние сообщения в логах.
+Повторный запуск не гарантирует продолжение импорта с места остановки.
+
+Проверьте готовность API с хоста. После импорта первая команда должна
+вернуть `OK`, вторая проверяет поиск по данным региона.
+
+```bash
+curl -fsS http://127.0.0.1:8080/status
+curl -fsSG http://127.0.0.1:8080/search --data-urlencode 'q=Екатеринбург' -d format=jsonv2 -d limit=1
+```
+
+В Streamlit выберите **OSM Nominatim (локальный)**. Кнопка «Проверить
+подключение» проверяет доступность сервера из приложения. Если на хосте
+ответ `OK`, а в интерфейсе сервер недоступен, проверьте, что оба контейнера
+запущены в одной сети Compose. Во время импорта можно вручную выбрать
+публичный API. Приложение не пересылает ему локальные запросы при сбое.
+
+Основной Compose скрывает локальный вариант. Файл `compose.nominatim.yaml`
+добавляет его через `LOCAL_NOMINATIM_URL=http://nominatim:8080`.
+Для запуска Streamlit вне Docker с доступом к запущенному контейнеру выполните
+
+```bash
+LOCAL_NOMINATIM_URL=http://127.0.0.1:8080 .venv/bin/python -m app.web
+```
+
+Локальный поиск ограничен импортированным регионом.
+База сохраняется в томе `nominatim-data`. Автообновление данных не настроено.
+Смена `PBF_URL` при существующей базе не запускает повторный импорт.
+Тайлы карты по-прежнему загружаются с OpenStreetMap.

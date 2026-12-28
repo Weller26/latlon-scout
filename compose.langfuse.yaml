@@ -1,0 +1,9 @@
+include:
+  - path: langfuse/docker-compose.yml
+    env_file: langfuse/.env
+
+services:
+  latlon-scout:
+    environment:
+      LANGFUSE_BASE_URL: http://langfuse-web:3000
+      LANGFUSE_TRACING_ENABLED: "true"

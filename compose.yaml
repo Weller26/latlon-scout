@@ -1,39 +1,13 @@
-include:
-  - path: langfuse/docker-compose.yml
-    env_file: langfuse/.env
-
 services:
-  data-init:
-    image: latlon-scout:local
-    build: .
-    user: "0:0"
-    entrypoint:
-      [
-        "sh",
-        "-c",
-        "mkdir -p /app/data && if [ \"$(stat -c %u /app/data)\" = \"0\" ]; then chown 1000:1000 /app/data; fi",
-      ]
-    volumes:
-      - ./data:/app/data
-    network_mode: none
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-    security_opt:
-      - no-new-privileges:true
-    restart: "no"
-
   latlon-scout:
     image: latlon-scout:local
-    depends_on:
-      data-init:
-        condition: service_completed_successfully
+    build: .
     env_file:
       - path: .env
         required: false
     environment:
-      LANGFUSE_BASE_URL: http://langfuse-web:3000
+      LANGFUSE_TRACING_ENABLED: ${LANGFUSE_TRACING_ENABLED:-false}
+      LOCAL_NOMINATIM_URL: ""
     ports:
       - "127.0.0.1:8501:8501"
     volumes:
@@ -42,6 +16,10 @@ services:
       - "host.docker.internal:host-gateway"
     cap_drop:
       - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
@@ -49,6 +27,10 @@ services:
       test:
         [
           "CMD",
+          "setpriv",
+          "--reuid=appuser",
+          "--regid=appuser",
+          "--clear-groups",
           "python",
           "-c",
           "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)",
