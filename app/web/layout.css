@@ -1,0 +1,25 @@
+/* Reserve space for the Streamlit toolbar above the map. */
+[data-testid="stMainBlockContainer"] {
+    padding-block: 3.75rem 0.75rem;
+}
+
+[data-testid="stLayoutWrapper"]:has(> .st-key-workspace) {
+    height: calc(100dvh - 4.5rem);
+}
+
+.st-key-workspace.stVerticalBlock {
+    min-height: 0;
+    flex-wrap: nowrap;
+}
+
+/* Let only the message list take the remaining height and scroll. */
+.st-key-workspace > [data-testid="stLayoutWrapper"]:has(> .st-key-history) {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.st-key-workspace .st-key-history {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}

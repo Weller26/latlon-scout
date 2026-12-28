@@ -141,6 +141,7 @@ def _local_search_ready(url: str) -> bool:
     return local_nominatim_ready(url)
 
 
+@st.dialog("Поиск по адресу")
 def _render_address_search() -> None:
     local_url = _env_secret("LOCAL_NOMINATIM_URL").rstrip("/")
     local_label = "OSM Nominatim (локальный)"
@@ -212,17 +213,18 @@ def _render_address_search() -> None:
         st.session_state.address_results = matches
 
     for index, match in enumerate(st.session_state.get("address_results", [])):
-        st.button(
+        if st.button(
             f"{match.address} · {match.latitude:.6f}, {match.longitude:.6f}",
             key=f"address_match_{index}",
-            on_click=_select_address,
-            args=(match,),
-        )
+        ):
+            _select_address(match)
+            st.rerun()
 
 
 def _render_sidebar() -> dict[str, Any]:
     with st.sidebar:
-        st.header("Настройки")
+        st.header("🧭 LatLon Scout", anchor=False)
+        st.caption("Настройки")
         st.subheader("Модель и API-ключ")
 
         base_url_options = BYOK_BASE_URLS
@@ -480,13 +482,12 @@ def main() -> None:
     st.set_page_config(page_title="LatLon Scout", page_icon="🧭", layout="wide")
     _init_session_state()
 
-    st.title("LatLon Scout")
-    st.caption(
-        "Геопространственный ИИ-агент: "
-        "поиск мест, отслеживание транспорта и построение маршрутов."
-    )
+    st.html(_REPO_ROOT / "app/web/layout.css")
+    with st.container(key="workspace", gap="xsmall"):
+        _render_workspace()
 
-    _render_address_search()
+
+def _render_workspace() -> None:
     current_location = Location(
         latitude=float(st.session_state.lat),
         longitude=float(st.session_state.lon),
@@ -504,19 +505,33 @@ def main() -> None:
         st.session_state.location_preset = "Свои координаты"
         st.rerun()
 
-    st.caption(
-        f"Активные координаты: `{current_location.latitude:.6f}, {current_location.longitude:.6f}` · "
-        "Кликните по карте, чтобы выбрать точку. Синяя — вы; красные — найденные места; зелёная — цель маршрута."
-    )
+    with st.container(horizontal=True, vertical_alignment="center"):
+        if st.button("Поиск по адресу", icon=":material/search:"):
+            _render_address_search()
+        with st.popover("Примеры"):
+            for preset in _QUICK_PROMPTS:
+                if st.button(preset, width="stretch"):
+                    st.session_state.pending_prompt = preset
+        st.caption(
+            f"`{current_location.latitude:.6f}, {current_location.longitude:.6f}`",
+            help="Кликните по карте, чтобы выбрать точку. Синяя — вы, "
+            "красные — найденные места, зелёная — цель маршрута.",
+            width="content",
+        )
 
     cfg = _render_sidebar()
+    history = st.container(key="history", height=400, border=False)
+    with history:
+        _render_history()
 
-    cols = st.columns(len(_QUICK_PROMPTS))
-    for col, preset in zip(cols, _QUICK_PROMPTS, strict=True):
-        with col:
-            if st.button(preset, width="stretch"):
-                st.session_state.pending_prompt = preset
+    typed_prompt = st.chat_input("Спросите про места или маршрут рядом с точкой...")
+    prompt = typed_prompt or st.session_state.pop("pending_prompt", None)
+    with history:
+        if prompt and _handle_prompt(prompt, cfg):
+            st.rerun()
 
+
+def _render_history() -> None:
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(sanitize_markdown_output(msg["content"]))
@@ -525,11 +540,6 @@ def main() -> None:
                     f"Источник данных: `{format_provider_label(msg['provider'])}` · Модель: `{msg.get('model', '—')}`"
                 )
                 _render_result_details(msg.get("places", ()), msg.get("route"))
-
-    typed_prompt = st.chat_input("Спросите про места или маршрут рядом с точкой...")
-    prompt = typed_prompt or st.session_state.pop("pending_prompt", None)
-    if prompt and _handle_prompt(prompt, cfg):
-        st.rerun()
 
 
 if __name__ == "__main__":

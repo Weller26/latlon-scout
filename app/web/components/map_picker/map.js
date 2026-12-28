@@ -178,6 +178,8 @@ export default function(component) {
                 tap: false,
             }).setView(origin, 15);
 
+            map.attributionControl.setPrefix(false)
+
             L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
                 maxZoom: 19,
                 attribution: "&copy; OpenStreetMap contributors",
@@ -265,7 +267,13 @@ export default function(component) {
                 state.setTriggerValue("picked", { latitude: lat, longitude: lon });
             });
 
+            const resizeObserver = new ResizeObserver(() => {
+                map.invalidateSize({ debounceMoveend: true });
+            });
+            resizeObserver.observe(canvas);
+
             const cleanup = () => {
+                resizeObserver.disconnect();
                 window.removeEventListener("pointerdown", onPointerDown, true);
                 window.removeEventListener("pointermove", onPointerMove, true);
                 window.removeEventListener("pointerup", onPointerUp, true);
@@ -279,12 +287,6 @@ export default function(component) {
             canvas.__latlonCleanup = cleanup;
 
             updateMapContent(L, state, data);
-
-            setTimeout(() => {
-                if (!disposed && canvas.__latlonState === state) {
-                    map.invalidateSize();
-                }
-            }, 50);
         })
         .catch(() => {
             if (!disposed && fallback) {

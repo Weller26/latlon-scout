@@ -4,12 +4,11 @@
     border-radius: 0.6rem;
     overflow: hidden;
     border: 1px solid rgba(128, 128, 128, 0.25);
-    margin: 0.25rem 0 0.5rem 0;
 }
 
 .latlon-map-canvas {
     width: 100%;
-    height: 420px;
+    height: min(40dvh, 420px);
     background: var(--st-secondary-background-color, #eef1f5);
 }
 
