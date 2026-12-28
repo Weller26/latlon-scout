@@ -142,6 +142,7 @@ class WebAgentResult:
     answer_text: str
     places: tuple[MapPlace, ...]
     route: RouteSummary | None
+    cost_label: str = "нет данных"
 
 
 def execute_web_query(
@@ -223,6 +224,7 @@ def execute_web_query(
             return WebAgentResult(
                 provider=execution.provider,
                 answer_text=answer_text,
+                cost_label=execution.cost_label,
                 places=places,
                 route=route,
             )

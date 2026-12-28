@@ -40,7 +40,7 @@ from app.providers.ettu.models import (
     TransitArrivalsResult,
     VehicleArrival,
 )
-from app.providers.ettu.network import TransitNetwork, load_network
+from app.providers.ettu.network import TransitNetwork, load_network, with_bus_stops
 from app.providers.ettu.routes import (
     compute_arrival,
     describe_position,
@@ -91,7 +91,10 @@ class EttuRealtimeTransitProvider:
         ] = {}
 
     def get_network(self, mode: TransportMode) -> TransitNetwork:
-        return load_network(self._base_url, mode)
+        network = load_network(self._base_url, mode)
+        if mode == TransportMode.BUS:
+            return with_bus_stops(network, self._get_mode_routes(mode))
+        return network
 
     def get_active_snapshot(self, mode: TransportMode) -> ParsedSnapshot:
         """Return all fresh, in-service vehicles for the city map."""

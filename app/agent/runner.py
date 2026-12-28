@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import socket
+import sys
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -51,6 +52,7 @@ class AgentExecution:
     provider: str
     answer: PlaceAnswer | str | None
     messages: Sequence[BaseMessage] = ()
+    cost_label: str = "нет данных"
 
 
 def create_model() -> BaseChatModel:
@@ -177,6 +179,7 @@ def run_agent(
                 trace.update(
                     output=output, metadata={"provider": execution.provider}
                 )
+            sys.stderr.write(f"Стоимость LLM: {execution.cost_label}\n")
             return output
     except StructuredOutputError as exc:
         raise ValueError(
@@ -200,10 +203,16 @@ def invoke_agent(
     thread_id: str | None = None,
     two_gis_api_key: str | None = None,
 ) -> AgentExecution:
+    from langchain_core.runnables.config import merge_configs
+
     from app.agent.agent import build_agent
+    from app.agent.cost import RequestCost
     from app.agent.tools import build_tools
 
-    config = {"recursion_limit": 16, **(config or {})}
+    cost = RequestCost(getattr(model, "openai_api_base", None))
+    config = merge_configs(
+        {"recursion_limit": 16}, config, {"callbacks": [cost]}
+    )
     if checkpointer is not None:
         configurable = dict(config.get("configurable") or {})
         configurable.setdefault("thread_id", thread_id or "default")
@@ -217,7 +226,7 @@ def invoke_agent(
         config,
     )
     if error is not None:
-        return _refusal(name, error, structured_output)
+        return _refusal(name, error, structured_output, cost.label())
 
     try:
         provider = build_provider(
@@ -233,7 +242,7 @@ def invoke_agent(
             two_gis_api_key=two_gis_api_key,
         )
     except ValueError:
-        return _refusal(name, _UNSUPPORTED_SOURCE, structured_output)
+        return _refusal(name, _UNSUPPORTED_SOURCE, structured_output, cost.label())
 
     live_transit_provider = (
         transit_provider or build_live_transit_provider(catalog=catalog)
@@ -263,9 +272,10 @@ def invoke_agent(
     if structured_output:
         answer = result.get("structured_response")
         return AgentExecution(
-            name, answer if isinstance(answer, PlaceAnswer) else None, messages
+            name, answer if isinstance(answer, PlaceAnswer) else None,
+            messages, cost.label(),
         )
-    return AgentExecution(name, messages[-1].text, messages)
+    return AgentExecution(name, messages[-1].text, messages, cost.label())
 
 
 def _checkpoint_message_count(
@@ -352,6 +362,10 @@ def _select_provider(
     return name, routing_name, None
 
 
-def _refusal(name: str, text: str, structured_output: bool) -> AgentExecution:
+def _refusal(
+    name: str, text: str, structured_output: bool, cost_label: str
+) -> AgentExecution:
     answer = PlaceAnswer(status="unsupported", place_ids=[], text=text)
-    return AgentExecution(name, answer if structured_output else answer.text)
+    return AgentExecution(
+        name, answer if structured_output else answer.text, cost_label=cost_label
+    )

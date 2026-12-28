@@ -146,15 +146,15 @@ function updateNetwork(L, state, networks) {
     }
     for (const { mode, stops } of networks) {
         for (const stop of stops) {
-            const lines = [
-                stop.direction,
-                [vehicleNames[mode], stop.routes.join(", ")].filter(Boolean).join(" · "),
-            ];
             L.circleMarker(stop.position, {
                 ...options, color: colors[mode], radius: 4, weight: 2,
                 fillColor: "#fff", fillOpacity: 1,
             }).addTo(state.networkLayer).bindPopup(
-                buildPopupElement(stop.name || "Остановка", lines)
+                () => buildPopupElement(stop.name || "Остановка", [
+                    stop.direction,
+                    [vehicleNames[mode], stop.routes.join(", ")].filter(Boolean).join(" · "),
+                    mode === "bus" && "Остановка · OpenStreetMap",
+                ])
             );
         }
     }

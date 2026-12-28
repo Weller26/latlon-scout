@@ -346,6 +346,13 @@ def _render_sidebar() -> dict[str, Any]:
     }
 
 
+def _render_answer_caption(provider: str, model: str, cost_label: str) -> None:
+    st.caption(
+        f"Источник данных: `{format_provider_label(provider)}` · "
+        f"Модель: `{model}` · Стоимость LLM: {cost_label}"
+    )
+
+
 def _render_result_details(
     places: tuple[MapPlace, ...],
     route: RouteSummary | None,
@@ -452,8 +459,8 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
             else:
                 safe_answer = sanitize_markdown_output(result.answer_text)
                 st.markdown(safe_answer)
-                st.caption(
-                    f"Источник данных: `{format_provider_label(result.provider)}` · Модель: `{resolved_model.model}`"
+                _render_answer_caption(
+                    result.provider, resolved_model.model, result.cost_label
                 )
                 _render_result_details(result.places, result.route)
                 st.session_state.messages.append(
@@ -461,6 +468,7 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
                         "role": "assistant",
                         "content": safe_answer,
                         "provider": result.provider,
+                        "cost_label": result.cost_label,
                         "model": resolved_model.model,
                         "places": result.places,
                         "route": result.route,
@@ -550,8 +558,9 @@ def _render_history() -> None:
         with st.chat_message(msg["role"]):
             st.markdown(sanitize_markdown_output(msg["content"]))
             if msg["role"] == "assistant" and msg.get("provider"):
-                st.caption(
-                    f"Источник данных: `{format_provider_label(msg['provider'])}` · Модель: `{msg.get('model', '—')}`"
+                _render_answer_caption(
+                    msg["provider"], msg.get("model", "—"),
+                    msg.get("cost_label", "нет данных"),
                 )
                 _render_result_details(msg.get("places", ()), msg.get("route"))
 

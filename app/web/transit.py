@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from time import monotonic
+from datetime import datetime
 from typing import Any
 
 import streamlit as st
@@ -62,10 +62,10 @@ def session_networks() -> dict[TransportMode, TransitNetwork]:
         return {}
     cache = st.session_state.setdefault("transit_networks", {})
     errors = st.session_state.setdefault("network_errors", {})
-    now = monotonic()
+    today = datetime.now(YEKATERINBURG_TZ).date()
     pending = [
         mode for mode in _MODES
-        if mode not in errors and (mode not in cache or now - cache[mode][0] >= 86400)
+        if mode not in errors and (mode not in cache or cache[mode][0] != today)
     ]
     if pending:
         provider = session_transit_provider()
@@ -73,7 +73,7 @@ def session_networks() -> dict[TransportMode, TransitNetwork]:
             futures = {m: pool.submit(provider.get_network, m) for m in pending}
             for mode, future in futures.items():
                 try:
-                    cache[mode] = (now, future.result())
+                    cache[mode] = (today, future.result())
                 except GeodataProviderError as exc:
                     errors[mode] = (
                         exc.detail_ru if isinstance(exc, EttuError) else "ошибка схемы"
@@ -143,6 +143,11 @@ def render_transit_controls(
             reason = st.session_state.get("network_errors", {}).get(mode)
             if reason:
                 st.warning(f"Схема · {label} — {reason}")
+            if mode == TransportMode.BUS and network and enabled:
+                if network.stops:
+                    st.caption("Автобусные остановки · OpenStreetMap")
+                else:
+                    st.caption("Нет остановок в локальном каталоге OpenStreetMap.")
             if snapshot is None:
                 errors = st.session_state.get("transit_errors", {})
                 st.warning(f"{label} · {errors.get(mode, 'данные недоступны')}")
