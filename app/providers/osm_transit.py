@@ -26,6 +26,7 @@ from app.geodata import (
     straight_line_distance_m,
 )
 from app.providers.osm import OSM_ATTRIBUTION, OsmObject
+from app.providers.transit_geometry import ride_segments
 
 TRANSIT_RELATION_FILTERS = (
     "r/public_transport=stop_area",
@@ -366,10 +367,11 @@ class OsmTransitRoutingProvider:
                 "Could not find an OSM public transit route between these points."
             )
 
-        route = self._materialize_route(graph, origin, destination, options, plan)
+        walks: dict[tuple[Location, Location], Route | None] = {}
+        route = self._materialize_route(graph, origin, destination, options, plan, walks)
         for legs in self._alternatives(graph, origin, destination, radius, plan):
             other = self._materialize_route(
-                graph, origin, destination, options, legs, detailed_walk=False
+                graph, origin, destination, options, legs, walks
             )
             route.alternatives.append(TransitAlternative(
                 summary=other.summary,
@@ -378,6 +380,8 @@ class OsmTransitRoutingProvider:
                     step.distance_m for step in other.steps if not step.route_name
                 ),
                 steps=other.steps,
+                geometry=other.geometry,
+                schematic_edges=other.schematic_edges,
             ))
         return route
 
@@ -549,11 +553,23 @@ class OsmTransitRoutingProvider:
         destination: Location,
         options: RouteOptions,
         legs: list[_LegPlan],
-        *,
-        detailed_walk: bool = True,
+        walks: dict[tuple[Location, Location], Route | None],
     ) -> Route:
         steps: list[RouteStep] = []
         geometry: list[Location] = [origin]
+        schematic_edges: list[int] = []
+
+        def add_path(points: Sequence[Location], end: Location) -> None:
+            # A gap between two known paths is not a road segment.
+            for index, point in enumerate(points):
+                if point != geometry[-1]:
+                    if index == 0:
+                        schematic_edges.append(len(geometry) - 1)
+                    geometry.append(point)
+            if end != geometry[-1]:
+                schematic_edges.append(len(geometry) - 1)
+                geometry.append(end)
+
         total_distance_m = 0
         total_duration_s = 0
         ride_labels: list[str] = []
@@ -571,13 +587,14 @@ class OsmTransitRoutingProvider:
                     if leg.to_stop
                     else "пункта назначения"
                 )
-                walk_route = (
-                    self._try_walk_leg(start_loc, end_loc) if detailed_walk else None
-                )
+                key = (start_loc, end_loc)
+                if key not in walks:
+                    walks[key] = self._try_walk_leg(start_loc, end_loc)
+                walk_route = walks[key]
+                add_path(walk_route.geometry if walk_route else [], end_loc)
                 if walk_route is not None:
                     total_distance_m += walk_route.total_distance_m
                     total_duration_s += walk_route.total_duration_s
-                    geometry.extend(walk_route.geometry)
                     if walk_route.steps:
                         steps.extend(walk_route.steps)
                         continue
@@ -595,7 +612,6 @@ class OsmTransitRoutingProvider:
                     dist_m = round(leg.distance_m * _WALK_DETOUR_FACTOR)
                     total_distance_m += dist_m
                     total_duration_s += leg.duration_s
-                    geometry.append(end_loc)
                     steps.append(
                         RouteStep(
                             instruction=f"Пройдите пешком до {target_label}.",
@@ -613,18 +629,38 @@ class OsmTransitRoutingProvider:
             alight_stop = graph.stops[leg.to_stop]  # type: ignore[index]
             stop_count = leg.alight_idx - leg.board_idx
             ride_labels.append(leg.route.label)
-            total_distance_m += leg.distance_m
-            total_duration_s += leg.duration_s
-            for r_stop in leg.route.stops[leg.board_idx : leg.alight_idx + 1]:
-                geometry.append(graph.stops[r_stop.stop_id].location)
+            stops = [
+                graph.stops[stop.stop_id].location
+                for stop in leg.route.stops[leg.board_idx : leg.alight_idx + 1]
+            ]
+            segments = ride_segments(self._path, leg.route.route_id, stops)
+            ride_distance = 0
+            for i, segment in enumerate(segments):
+                start, end = stops[i], stops[i + 1]
+                # Stay on the road at intermediate stops, even if the
+                # platform itself is mapped on the sidewalk.
+                if segment and i + 1 < len(segments) and segments[i + 1]:
+                    add_path(segment, segment[-1])
+                else:
+                    add_path(segment, end)
+                ride_distance += sum(
+                    straight_line_distance_m(a, b)
+                    for a, b in pairwise(segment or [start, end])
+                )
+            total_distance_m += ride_distance
+            ride_duration = (
+                round(ride_distance / _MODE_SPEED_MPS[leg.route.mode])
+                + _DWELL_PER_STOP_S * stop_count + _BOARDING_PENALTY_S
+            )
+            total_duration_s += ride_duration
             steps.append(
                 RouteStep(
                     instruction=(
                         f"Сядьте на {leg.route.label} на остановке «{board_stop.name}» "
                         f"и проедьте {stop_count} ост. до «{alight_stop.name}»."
                     ),
-                    distance_m=leg.distance_m,
-                    duration_s=leg.duration_s,
+                    distance_m=ride_distance,
+                    duration_s=ride_duration,
                     maneuver_type="transit",
                     transport_mode=leg.route.mode.value,
                     route_name=leg.route.label,
@@ -641,9 +677,14 @@ class OsmTransitRoutingProvider:
             summary = " → ".join(ride_labels)
         warnings = [(
             "Маршрут общественного транспорта построен по топологии маршрутов "
-            "OpenStreetMap. Линия между остановками условная, время в пути "
+            "OpenStreetMap. Время в пути "
             "оценочное (без расписания и пробок)."
         )]
+        if any(
+            straight_line_distance_m(geometry[i], geometry[i + 1]) > 50
+            for i in schematic_edges
+        ):
+            warnings.append("Часть пути показана схематично из-за отсутствия геометрии.")
         direct_walk_s = _estimate_walk_s(
             straight_line_distance_m(origin, destination)
         )
@@ -662,7 +703,8 @@ class OsmTransitRoutingProvider:
             total_duration_s=total_duration_s,
             summary=summary,
             steps=steps,
-            geometry=_dedupe_coords(geometry),
+            geometry=geometry,
+            schematic_edges=schematic_edges,
             warnings=warnings,
             attribution=self.attribution,
         )
@@ -693,12 +735,3 @@ def _nearby_stops(
 
 def _estimate_walk_s(straight_distance_m: int) -> int:
     return round((straight_distance_m * _WALK_DETOUR_FACTOR) / _WALK_SPEED_MPS)
-
-
-def _dedupe_coords(points: list[Location]) -> list[Location]:
-    deduped: list[Location] = []
-    for point in points:
-        if not deduped or deduped[-1] != point:
-            deduped.append(point)
-    return deduped
-

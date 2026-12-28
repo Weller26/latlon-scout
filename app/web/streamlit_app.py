@@ -355,12 +355,13 @@ def _render_answer_caption(provider: str, model: str, cost_label: str) -> None:
 
 def _render_result_details(
     places: tuple[MapPlace, ...],
-    route: RouteSummary | None,
+    primary: RouteSummary | None,
 ) -> None:
-    if not places and route is None:
+    if not places and primary is None:
         return
-    with st.expander("Детали объектов и маршрута", expanded=False):
-        if route is not None:
+    with st.expander("Детали объектов и маршрутов", expanded=False):
+        routes = (primary, *primary.alternatives) if primary else ()
+        for index, route in enumerate(routes, 1):
             safe_dest = (
                 sanitize_markdown_output(route.destination_name)
                 if route.destination_name
@@ -369,7 +370,7 @@ def _render_result_details(
             dest_label = f" до «{safe_dest}»" if safe_dest else ""
             safe_summary = sanitize_markdown_output(route.summary)
             st.markdown(
-                f"**Маршрут{dest_label}** ({route.mode}, источник: `{format_provider_label(route.provider)}`): "
+                f"**Маршрут {index}{dest_label}** ({route.mode}, источник: `{format_provider_label(route.provider)}`): "
                 f"{route.total_distance_text}, ~{route.total_duration_text} — {safe_summary}"
             )
         if places:
@@ -409,6 +410,10 @@ def _latest_map_artifacts(
         if msg["role"] == "assistant":
             return msg.get("places", ()), msg.get("route")
     return (), None
+
+
+def _clear_map_results() -> None:
+    st.session_state.hide_map_results = True
 
 
 def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
@@ -457,6 +462,7 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
                     }
                 )
             else:
+                st.session_state.hide_map_results = False
                 safe_answer = sanitize_markdown_output(result.answer_text)
                 st.markdown(safe_answer)
                 _render_answer_caption(
@@ -508,10 +514,20 @@ def _render_workspace() -> None:
         longitude=float(st.session_state.lon),
     )
     map_slot = st.container()
+    latest_places, latest_route = _latest_map_artifacts(st.session_state.messages)
+    if st.session_state.get("hide_map_results", False):
+        latest_places, latest_route = (), None
     networks = session_networks()
     with st.container(horizontal=True, vertical_alignment="center"):
         if st.button("Поиск по адресу", icon=":material/search:"):
             _render_address_search()
+        st.button(
+            "Очистить карту",
+            icon=":material/layers_clear:",
+            help="Убрать места и маршруты агента. Выбранная точка и транспорт останутся.",
+            disabled=not latest_places and latest_route is None,
+            on_click=_clear_map_results,
+        )
         vehicles = render_transit_controls(networks)
         with st.popover("Примеры"):
             for preset in _QUICK_PROMPTS:
@@ -520,12 +536,12 @@ def _render_workspace() -> None:
         st.caption(
             f"`{current_location.latitude:.6f}, {current_location.longitude:.6f}`",
             help="Кликните по карте, чтобы выбрать точку. Синяя — вы, "
-            "красные — найденные места, зелёная — цель маршрута. "
-            "Синяя линия — маршрут, пунктир — схема проезда по остановкам.",
+            "красные — найденные места, оранжевая — начало маршрута, "
+            "зелёная — цель маршрута. "
+            "Цвета линий соответствуют вариантам пути. Пунктир — примерный участок.",
             width="content",
         )
 
-    latest_places, latest_route = _latest_map_artifacts(st.session_state.messages)
     with map_slot:
         picked = render_interactive_map(
             current_location,

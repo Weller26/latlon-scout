@@ -23,6 +23,7 @@ from app.providers import (
     is_osm_provider,
     resolve_provider,
 )
+from app.providers.geocoding import DEFAULT_NOMINATIM_URL
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -255,6 +256,9 @@ def invoke_agent(
         routing_provider=routing_provider,
         routing_provider_name=routing_name,
         live_transit_provider=live_transit_provider,
+        nominatim_url=(
+            os.getenv("LOCAL_NOMINATIM_URL", "").strip() or DEFAULT_NOMINATIM_URL
+        ),
     )
     previous_len = _checkpoint_message_count(checkpointer, config)
     agent = build_agent(

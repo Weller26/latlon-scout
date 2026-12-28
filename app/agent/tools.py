@@ -1,4 +1,5 @@
 import json
+from functools import lru_cache
 
 from langchain.tools import BaseTool, ToolRuntime, tool
 from langchain_core.messages import ToolMessage
@@ -15,12 +16,14 @@ from app.geodata import (
     PlaceCategory,
     RadiusMeters,
     ResultLimit,
+    Route,
     RouteMode,
     RouteOptions,
     RoutingProvider,
     SearchOptions,
     SearchQuery,
     SourceAttribution,
+    TransitAlternative,
     TransportMode,
     UnsupportedGeodataFilter,
     format_distance,
@@ -32,6 +35,43 @@ from app.providers.ettu import (
     LiveTransitMode,
     RealtimeVehicle,
 )
+from app.providers.geocoding import search_nominatim
+from app.providers.osm import OSM_ATTRIBUTION
+
+
+def build_geocode_address_tool(base_url: str) -> BaseTool:
+    """Resolve addresses using the application's Nominatim endpoint."""
+
+    @tool(parse_docstring=True)
+    def geocode_address(query: SearchQuery) -> dict:
+        """Resolve one address or named landmark to candidate locations.
+
+        Args:
+            query: Address or landmark with city when known.
+        """
+        return lookup(" ".join(query.split()))
+
+    @lru_cache(maxsize=16)
+    def lookup(query: str) -> dict:
+        if not query:
+            return {"error": "Provide an address or landmark."}
+        try:
+            matches = search_nominatim(query, base_url)
+        except GeodataProviderError as exc:
+            return _tool_error("nominatim", exc)
+        return {
+            "provider": "nominatim",
+            "matches": [
+                {
+                    "address": match.address,
+                    "location": match.model_dump(exclude={"address"}),
+                }
+                for match in matches
+            ],
+            **_attribution_fields(OSM_ATTRIBUTION),
+        }
+
+    return geocode_address
 
 
 def build_find_nearby_tool(
@@ -49,8 +89,9 @@ def build_find_nearby_tool(
         transport_mode: TransportMode | None = None,
         radius_m: RadiusMeters = DEFAULT_RADIUS_M,
         limit: ResultLimit = DEFAULT_LIMIT,
+        origin: Location | None = None,
     ) -> dict:
-        """Find nearby places using the location supplied by the application.
+        """Find nearby places around a specified point or the user's location.
 
         Provide a name query, an object type, or a category.
         For pharmacies use category='pharmacy'.
@@ -63,8 +104,10 @@ def build_find_nearby_tool(
             transport_mode: Transit mode, such as tram or bus.
             radius_m: Search radius in meters.
             limit: Maximum number of results.
+            origin: Optional search center instead of the user's location.
         """
-        if runtime.context is None:
+        origin = origin or runtime.context
+        if origin is None:
             return {"error": "The user's location is missing. Ask them to share it."}
         try:
             options = SearchOptions(
@@ -75,12 +118,13 @@ def build_find_nearby_tool(
                 radius_m=radius_m,
                 limit=limit,
             )
-            objects = provider.search_nearby(runtime.context, options)
+            objects = provider.search_nearby(origin, options)
         except (GeodataProviderError, ValueError) as exc:
             return _tool_error(provider_name, exc)
 
         return {
             "provider": provider_name,
+            "origin": origin.model_dump(mode="json"),
             "radius_m": radius_m,
             "objects": [item.model_dump(mode="json") for item in objects],
             **_attribution_fields(
@@ -100,27 +144,29 @@ def build_collect_objects_tool(
         runtime: ToolRuntime[Location],
         radius_m: RadiusMeters = DEFAULT_RADIUS_M,
         kind: ObjectKind | None = None,
+        origin: Location | None = None,
     ) -> dict:
         """Collect nearby objects and their available attributes.
 
         Use this for a broad inventory or for finding places related to a
-        theme. The application supplies the search origin.
+        theme.
 
         Args:
             radius_m: Search radius in meters.
             kind: Optional object type, such as organization or park.
+            origin: Optional search center instead of the user's location.
         """
-        if runtime.context is None:
+        origin = origin or runtime.context
+        if origin is None:
             return {"error": "The user's location is missing. Ask them to share it."}
         try:
-            objects = provider.collect_objects(
-                runtime.context, radius_m, kind=kind
-            )
+            objects = provider.collect_objects(origin, radius_m, kind=kind)
         except (GeodataProviderError, ValueError) as exc:
             return _tool_error(provider_name, exc)
 
         return {
             "provider": provider_name,
+            "origin": origin.model_dump(mode="json"),
             "radius_m": radius_m,
             "count": len(objects),
             **_attribution_fields(provider.attribution),
@@ -146,13 +192,15 @@ def build_route_tool(
         destination_lon: float,
         mode: RouteMode | None = None,
         destination_name: str | None = None,
+        origin: Location | None = None,
+        origin_name: str | None = None,
     ) -> dict | ToolMessage:
-        """Build a route from the user's location to a destination point.
+        """Build a route from a specified point or the user's location.
 
         Use this tool when the user asks how to get to a place, asks to build
         a route, or asks for road distance or travel time. If the destination
         coordinates are not given in the question, locate the target place
-        first via find_nearby or collect_nearby_objects. For transit options
+        first via geocode_address or a nearby search. For transit options
         use public_transit once. OSM returns up to three distinct itineraries.
 
         Args:
@@ -161,8 +209,11 @@ def build_route_tool(
             mode: Explicit walking, driving, cycling or public_transit.
                 Omit for automatic walking and transit selection.
             destination_name: Optional human-readable name of the destination.
+            origin: Optional departure point instead of the user's location.
+            origin_name: Known name or address of the specified departure point.
         """
-        if runtime.context is None:
+        origin = origin or runtime.context
+        if origin is None:
             return {"error": "The user's location is missing. Ask them to share it."}
         try:
             destination = Location(
@@ -175,9 +226,13 @@ def build_route_tool(
             options = RouteOptions(
                 mode=mode or default_mode, destination_name=destination_name
             )
-            route = provider.build_route(runtime.context, destination, options)
+            route = provider.build_route(origin, destination, options)
+            walk = None
             if mode is None and is_osm_provider(provider_name):
-                route = prefer_faster_transit(provider, route)
+                preferred = prefer_faster_transit(provider, route)
+                if preferred is not route and route.mode == RouteMode.WALKING:
+                    walk = route
+                route = preferred
         except (GeodataProviderError, ValueError) as exc:
             return _tool_error(provider_name, exc)
 
@@ -186,6 +241,7 @@ def build_route_tool(
             "provider": route.provider,
             "mode": route.mode.value,
             "origin": route.origin.model_dump(mode="json"),
+            "origin_name": origin_name,
             "destination": route.destination.model_dump(mode="json"),
             "destination_name": route.destination_name,
             "total_distance_m": route.total_distance_m,
@@ -221,6 +277,9 @@ def build_route_tool(
             payload["alternatives"] = [
                 {
                     "summary": option.summary,
+                    "total_distance_text": format_distance(
+                        sum(step.distance_m for step in option.steps)
+                    ),
                     "total_duration_text": format_duration(option.total_duration_s),
                     "walking_distance_m": option.walking_distance_m,
                     "transfers": sum(bool(s.route_name) for s in option.steps) - 1,
@@ -237,15 +296,32 @@ def build_route_tool(
                 }
                 for option in route.alternatives
             ]
-        geometry = [[p.latitude, p.longitude] for p in route.geometry]
+
+        def map_path(option: Route | TransitAlternative) -> dict:
+            return {
+                "geometry": [[p.latitude, p.longitude] for p in option.geometry],
+                "schematic_edges": option.schematic_edges,
+            }
+
+        paths = [map_path(option) for option in route.alternatives]
+        if walk is not None:
+            payload.setdefault("alternatives", []).append({
+                "provider": walk.provider,
+                "mode": walk.mode.value,
+                "summary": walk.summary,
+                "total_distance_text": format_distance(walk.total_distance_m),
+                "total_duration_text": format_duration(walk.total_duration_s),
+            })
+            paths.append(map_path(walk))
+        artifact = {**map_path(route), "alternative_paths": paths}
         call_id = getattr(runtime, "tool_call_id", None)
         if not call_id:
-            return {**payload, "geometry": geometry}
+            return {**payload, **artifact}
         return ToolMessage(
             content=json.dumps(payload, ensure_ascii=False),
             tool_call_id=call_id,
             name="build_route",
-            artifact={"geometry": geometry},
+            artifact=artifact,
         )
 
     return build_route
@@ -367,8 +443,11 @@ def build_tools(
     routing_provider: RoutingProvider | None = None,
     routing_provider_name: str | None = None,
     live_transit_provider: EttuRealtimeTransitProvider | None = None,
+    nominatim_url: str | None = None,
 ) -> list[BaseTool]:
     tools = [build_find_nearby_tool(provider, provider_name)]
+    if nominatim_url and is_osm_provider(provider_name):
+        tools.append(build_geocode_address_tool(nominatim_url))
     if isinstance(provider, ObjectInventoryProvider):
         tools.append(build_collect_objects_tool(provider, provider_name))
     if routing_provider is not None:

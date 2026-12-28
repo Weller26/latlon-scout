@@ -74,6 +74,7 @@ def render_interactive_map(
     key: str = "interactive_map",
 ) -> PickedPoint | None:
     """Render an interactive Leaflet map that returns clicked coordinates."""
+    routes = (route, *route.alternatives) if route else ()
     payload: dict[str, Any] = {
         "origin": {"lat": origin.latitude, "lon": origin.longitude},
         "showDirection": show_direction,
@@ -112,20 +113,22 @@ def render_interactive_map(
             }
             for p in places
         ],
-        "route": (
+        "routes": [
             {
                 "lat": route.destination[0],
                 "lon": route.destination[1],
                 "name": route.destination_name,
+                "origin": route.origin,
+                "originName": route.origin_name,
                 "summary": route.summary,
                 "distance": route.total_distance_text,
                 "duration": route.total_duration_text,
                 "geometry": route.geometry,
-                "schematic": route.provider == "osm_transit",
+                "mode": route.mode,
+                "schematicEdges": route.schematic_edges,
             }
-            if route is not None
-            else None
-        ),
+            for route in routes
+        ],
     }
     component = _get_map_component()
     result = component(

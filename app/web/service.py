@@ -5,7 +5,7 @@ import logging
 import os
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
@@ -133,6 +133,10 @@ class RouteSummary:
     summary: str
     destination: tuple[float, float]
     geometry: tuple[tuple[float, float], ...] = ()
+    origin: tuple[float, float] | None = None
+    origin_name: str | None = None
+    schematic_edges: tuple[int, ...] = ()
+    alternatives: tuple[RouteSummary, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -238,7 +242,7 @@ def extract_map_artifacts(
 ) -> tuple[tuple[MapPlace, ...], RouteSummary | None]:
     """Extract geolocated places and route summaries from tool responses."""
     places_by_key: dict[tuple[str, float, float], MapPlace] = {}
-    route_summary: RouteSummary | None = None
+    routes: list[RouteSummary] = []
 
     for message in messages:
         if not isinstance(message, ToolMessage):
@@ -257,10 +261,28 @@ def extract_map_artifacts(
                 dedup_key = (place.id, place.latitude, place.longitude)
                 places_by_key.setdefault(dedup_key, place)
 
-        parsed_route = _parse_route(payload, message.artifact)
-        if parsed_route is not None:
-            route_summary = parsed_route
+        artifact = message.artifact if isinstance(message.artifact, dict) else payload
+        primary = _parse_route(payload, artifact)
+        if primary is None:
+            continue
+        routes.append(primary)
+        paths = artifact.get("alternative_paths", [])
+        options = payload.get("alternatives")
+        if isinstance(options, list) and isinstance(paths, list):
+            for option, path in zip(options, paths, strict=False):
+                if isinstance(option, dict) and isinstance(path, dict):
+                    alternative = _parse_route({**payload, **option}, path)
+                    if alternative is not None:
+                        routes.append(alternative)
 
+    unique = {}
+    for route in routes:
+        key = (route.mode, route.origin, route.destination, route.summary, route.geometry)
+        unique.setdefault(key, route)
+    route_summary = None
+    if unique:
+        first, *others = unique.values()
+        route_summary = replace(first, alternatives=tuple(others))
     return tuple(places_by_key.values()), route_summary
 
 
@@ -317,14 +339,19 @@ def _parse_geometry(raw: Any) -> tuple[tuple[float, float], ...]:
     return tuple(points)
 
 
-def _parse_route(payload: dict[str, Any], artifact: Any = None) -> RouteSummary | None:
-    dest = payload.get("destination")
-    if not isinstance(dest, dict):
+def _route_point(point: Any) -> tuple[float, float] | None:
+    if not isinstance(point, dict):
         return None
-    dest_lat = _optional_float(dest.get("latitude"))
-    dest_lon = _optional_float(dest.get("longitude"))
-    if (dest_lat is None or dest_lon is None
-            or not (-90 <= dest_lat <= 90 and -180 <= dest_lon <= 180)):
+    lat = _optional_float(point.get("latitude"))
+    lon = _optional_float(point.get("longitude"))
+    if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return lat, lon
+
+
+def _parse_route(payload: dict[str, Any], artifact: dict[str, Any]) -> RouteSummary | None:
+    destination = _route_point(payload.get("destination"))
+    if destination is None:
         return None
 
     summary = _optional_str(payload.get("summary"))
@@ -333,6 +360,8 @@ def _parse_route(payload: dict[str, Any], artifact: Any = None) -> RouteSummary 
     if summary is None or distance_text is None or duration_text is None:
         return None
 
+    geometry = _parse_geometry(artifact.get("geometry"))
+    edges = artifact.get("schematic_edges")
     return RouteSummary(
         provider=_optional_str(payload.get("provider")) or "unknown",
         mode=_optional_str(payload.get("mode")) or "walking",
@@ -340,10 +369,13 @@ def _parse_route(payload: dict[str, Any], artifact: Any = None) -> RouteSummary 
         total_distance_text=distance_text,
         total_duration_text=duration_text,
         summary=summary,
-        destination=(dest_lat, dest_lon),
-        geometry=_parse_geometry(
-            (artifact if isinstance(artifact, dict) else payload).get("geometry")
-        ),
+        destination=destination,
+        origin=_route_point(payload.get("origin")),
+        origin_name=_optional_str(payload.get("origin_name")),
+        geometry=geometry,
+        schematic_edges=tuple(
+            i for i in edges if isinstance(i, int) and 0 <= i < len(geometry) - 1
+        ) if isinstance(edges, list) else (),
     )
 
 

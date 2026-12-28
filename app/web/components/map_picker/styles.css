@@ -1,5 +1,30 @@
+.latlon-routes {
+    flex: none;
+    max-height: min(9rem, 16dvh);
+    overflow: auto;
+}
+
+.latlon-routes label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.6rem;
+    cursor: pointer;
+    font: 0.85rem/1.35 system-ui, sans-serif;
+}
+
+.latlon-routes input {
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+}
+
 .latlon-map-shell {
     width: 100%;
+    display: flex;
+    flex-direction: column;
+    /* Reserve room for the toolbar, chat history and message input. */
+    max-height: max(260px, 100dvh - 20rem);
     position: relative;
     border-radius: 0.6rem;
     overflow: hidden;
@@ -8,8 +33,32 @@
 
 .latlon-map-canvas {
     width: 100%;
-    height: min(40dvh, 420px);
+    height: var(--map-height, min(40dvh, 420px));
+    min-height: 110px;
     background: var(--st-secondary-background-color, #eef1f5);
+}
+
+.latlon-splitter {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 20px;
+    cursor: row-resize;
+    touch-action: none;
+    user-select: none;
+    background: var(--st-secondary-background-color, #eef1f5);
+}
+
+.latlon-splitter::after {
+    content: "";
+    width: 64px;
+    height: 4px;
+    border-radius: 4px;
+    background: #8494a8;
+}
+
+.latlon-splitter:is(:hover, :focus-visible, :active)::after {
+    background: var(--st-primary-color, #1d4ed8);
 }
 
 .latlon-map-fallback {

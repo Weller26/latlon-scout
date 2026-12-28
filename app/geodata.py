@@ -120,6 +120,8 @@ class TransitAlternative(BaseModel):
     total_duration_s: int = Field(ge=0)
     walking_distance_m: int = Field(ge=0)
     steps: list[RouteStep]
+    geometry: list[Location] = Field(default_factory=list)
+    schematic_edges: list[int] = Field(default_factory=list)
 
 
 class Route(BaseModel):
@@ -134,6 +136,7 @@ class Route(BaseModel):
     steps: list[RouteStep] = Field(default_factory=list)
     alternatives: list[TransitAlternative] = Field(default_factory=list)
     geometry: list[Location] = Field(default_factory=list)
+    schematic_edges: list[int] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     attribution: SourceAttribution | None = None
 

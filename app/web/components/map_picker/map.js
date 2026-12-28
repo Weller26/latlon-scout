@@ -161,6 +161,102 @@ function updateNetwork(L, state, networks) {
     state.networkKey = key;
 }
 
+const routeColors = ["#1d4ed8", "#9333ea", "#0f766e", "#be185d", "#b45309", "#475569"];
+const routeModes = {
+    walking: "Пешком", driving: "Авто", cycling: "Велосипед", public_transit: "Транспорт",
+};
+
+function drawRoutes(L, state, routes, bounds) {
+    const legend = state.map.getContainer().parentElement.querySelector("[data-routes]");
+    legend.replaceChildren();
+    const endpoints = new Map();
+    const groups = [];
+    routes.forEach((route, index) => {
+        const path = route.geometry;
+        const start = route.origin || path[0];
+        const dest = [route.lat, route.lon];
+        const color = routeColors[index % routeColors.length];
+        const mode = routeModes[route.mode] || route.mode;
+        const label = `${index + 1}. ${mode} · ${route.duration} · ${route.distance}`;
+        const gaps = new Set(route.schematicEdges);
+        const details = [label, route.summary];
+        if (!path.length) details.push("Нет данных о линии маршрута");
+        if (gaps.size) details.push("Пунктир — примерный участок");
+        for (const [pos, title, name] of [
+            [start, "Начало маршрута", route.originName],
+            [dest, "Цель маршрута", route.name],
+        ]) {
+            if (!pos) continue;
+            bounds.extend(pos);
+            const key = pos.join(",");
+            if (!endpoints.has(key)) {
+                endpoints.set(key, {
+                    pos, title, name, start: pos === start,
+                    lines: [pos.map(n => n.toFixed(6)).join(", ")],
+                });
+            }
+            const endpoint = endpoints.get(key);
+            if (pos === start && route.name) endpoint.lines.push(`До: ${route.name}`);
+            endpoint.lines.push(...details);
+        }
+
+        const group = L.layerGroup().addTo(state.overlayLayer);
+        groups.push(group);
+        const sections = [[], []];
+        for (let i = 1; i < path.length; i++) {
+            const schematic = gaps.has(i - 1);
+            const parts = sections[Number(schematic)];
+            if (i === 1 || schematic !== gaps.has(i - 2)) parts.push([path[i - 1]]);
+            parts.at(-1).push(path[i]);
+        }
+        sections.forEach((parts, schematic) => {
+            if (!parts.length) return;
+            // Keep the outer colors visible where itineraries share a road.
+            const width = 4 + Math.min(3, routes.length - index - 1) * 3;
+            const options = {
+                pane: "routes", color, weight: schematic ? 3 : width,
+                dashArray: schematic ? "4 7" : null,
+                bubblingMouseEvents: false, smoothFactor: 0.5,
+            };
+            L.polyline(parts, { ...options, color: "#fff", weight: options.weight + 1,
+                interactive: false }).addTo(group);
+            const line = L.polyline(parts, options).addTo(group)
+                .bindPopup(buildPopupElement(label, details.slice(1)));
+            bounds.extend(line.getBounds());
+        });
+        const row = document.createElement("label");
+        const toggle = document.createElement("input");
+        toggle.type = "checkbox";
+        toggle.checked = true;
+        toggle.disabled = !path.length;
+        toggle.style.accentColor = color;
+        toggle.addEventListener("change", () => {
+            if (toggle.checked) {
+                group.addTo(state.overlayLayer);
+                for (const higher of groups.slice(index + 1)) {
+                    if (state.overlayLayer.hasLayer(higher)) {
+                        higher.eachLayer(line => line.bringToFront());
+                    }
+                }
+            } else {
+                state.overlayLayer.removeLayer(group);
+            }
+        });
+        row.append(toggle, document.createTextNode(details.join(" · ")));
+        legend.appendChild(row);
+    });
+    state.originMarker.bringToFront();
+    for (const endpoint of endpoints.values()) {
+        L.circleMarker(endpoint.pos, {
+            radius: endpoint.start ? 6 : 8, color: "#fff", weight: 1.5,
+            fillColor: endpoint.start ? "#ea580c" : "#059669",
+            fillOpacity: 1, bubblingMouseEvents: false,
+        }).addTo(state.overlayLayer).bindPopup(buildPopupElement(
+            endpoint.name || endpoint.title, endpoint.lines
+        ));
+    }
+}
+
 function updateMapContent(L, state, data) {
     updateNetwork(L, state, data.networks || []);
     state.map.getContainer().classList.toggle("latlon-directions", data.showDirection !== false);
@@ -169,7 +265,7 @@ function updateMapContent(L, state, data) {
     const originKey = `${origin[0].toFixed(6)},${origin[1].toFixed(6)}`;
     const overlayKey = JSON.stringify({
         places: data.places || [],
-        route: data.route || null,
+        routes: data.routes || [],
     });
 
     state.originMarker.setLatLng(origin);
@@ -182,25 +278,12 @@ function updateMapContent(L, state, data) {
 
     if (state.lastOverlayKey !== overlayKey) {
         state.overlayLayer.clearLayers();
-        const bounds = L.latLngBounds([origin]);
-
-        const path = data.route?.geometry;
-        if (path?.length > 1) {
-            const options = {
-                interactive: false,
-                dashArray: data.route.schematic ? "10 6" : null,
-            };
-            L.polyline(path, { ...options, color: "#fff", weight: 8 })
-                .addTo(state.overlayLayer);
-            const line = L.polyline(path, { ...options, color: "#1d4ed8", weight: 5 })
-                .addTo(state.overlayLayer);
-            bounds.extend(line.getBounds());
-            state.originMarker.bringToFront();
-        }
+        const routes = data.routes || [];
+        const bounds = L.latLngBounds(routes.length ? [] : [origin]);
 
         for (const place of data.places || []) {
             const pos = [place.lat, place.lon];
-            if (!path?.length) bounds.extend(pos);
+            if (!routes.length) bounds.extend(pos);
             const lines = [];
             if (place.address) lines.push(place.address);
             if (typeof place.distance_m === "number") {
@@ -219,37 +302,15 @@ function updateMapContent(L, state, data) {
                 .bindPopup(buildPopupElement(place.name || "Место", lines));
         }
 
-        if (data.route) {
-            const dest = [data.route.lat, data.route.lon];
-            bounds.extend(dest);
-            const lines = [];
-            if (data.route.summary) lines.push(data.route.summary);
-            if (data.route.schematic) lines.push("Схема проезда по остановкам");
-            if (!path?.length) lines.push("Нет данных о линии маршрута");
-            if (data.route.distance && data.route.duration) {
-                lines.push(`${data.route.distance}, ~${data.route.duration}`);
-            }
-            L.circleMarker(dest, {
-                radius: 8,
-                color: "#ffffff",
-                weight: 2,
-                fillColor: "#059669",
-                fillOpacity: 1,
-            })
-                .addTo(state.overlayLayer)
-                .bindPopup(
-                    buildPopupElement(
-                        data.route.name || "Цель маршрута",
-                        lines
-                    )
-                );
-        }
+        drawRoutes(L, state, routes, bounds);
 
         if (
             bounds.isValid() &&
             bounds.getNorthEast().distanceTo(bounds.getSouthWest()) > 5
         ) {
             state.map.fitBounds(bounds.pad(0.2), { maxZoom: 16 });
+        } else if (state.lastOverlayKey && !routes.length && !data.places?.length) {
+            state.map.panTo(origin);
         }
         state.lastOverlayKey = overlayKey;
     } else if (state.lastOriginKey !== originKey && state.lastPickedKey !== originKey) {
@@ -260,6 +321,67 @@ function updateMapContent(L, state, data) {
     if (state.lastPickedKey === originKey) {
         state.lastPickedKey = null;
     }
+}
+
+function setupSplitter(canvas) {
+    const handle = canvas.parentElement.querySelector(".latlon-splitter");
+    const storageKey = "latlon-map-height";
+    const events = new AbortController();
+    const options = { signal: events.signal };
+    let drag = null;
+
+    function resize(height) {
+        if (height === null) {
+            canvas.style.removeProperty("--map-height");
+        } else {
+            const percent = 100 * Math.max(0, height) / window.innerHeight;
+            canvas.style.setProperty("--map-height", `${percent}dvh`);
+        }
+    }
+    function saveHeight() {
+        resize(canvas.clientHeight);
+        try {
+            sessionStorage.setItem(storageKey, String(canvas.clientHeight / window.innerHeight));
+        } catch {
+            // Resizing still works when the browser disables storage.
+        }
+    }
+    try {
+        const fraction = Number(sessionStorage.getItem(storageKey));
+        if (fraction > 0 && fraction < 1) resize(fraction * window.innerHeight);
+    } catch {
+        // Keep the CSS default.
+    }
+    handle.addEventListener("pointerdown", event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        handle.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, y: event.clientY, height: canvas.clientHeight };
+    }, options);
+    handle.addEventListener("pointermove", event => {
+        if (drag?.id === event.pointerId) {
+            resize(drag.height + event.clientY - drag.y);
+        }
+    }, options);
+    handle.addEventListener("lostpointercapture", event => {
+        if (drag?.id !== event.pointerId) return;
+        drag = null;
+        saveHeight();
+    }, options);
+    handle.addEventListener("keydown", event => {
+        if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        resize(canvas.clientHeight + (event.key === "ArrowUp" ? -24 : 24));
+        saveHeight();
+    }, options);
+    handle.addEventListener("dblclick", () => {
+        resize(null);
+        try {
+            sessionStorage.removeItem(storageKey);
+        } catch {
+            // No persisted height to reset.
+        }
+    }, options);
+    return () => events.abort();
 }
 
 export default function(component) {
@@ -296,11 +418,13 @@ export default function(component) {
             }
 
             const origin = [data.origin.lat, data.origin.lon];
+            const cleanupSplitter = setupSplitter(canvas);
             const map = L.map(canvas, {
                 zoomControl: true,
                 dragging: true,
                 tap: false,
             }).setView(origin, 15);
+            map.createPane("routes").style.zIndex = "390";
 
             updateVehicleSize(map);
             map.on("zoomend", () => updateVehicleSize(map));
@@ -398,10 +522,14 @@ export default function(component) {
 
             const resizeObserver = new ResizeObserver(() => {
                 map.invalidateSize({ debounceMoveend: true });
+                const height = Math.round(100 * canvas.clientHeight / window.innerHeight);
+                canvas.parentElement.querySelector(".latlon-splitter")
+                    .setAttribute("aria-valuenow", String(height));
             });
             resizeObserver.observe(canvas);
 
             const cleanup = () => {
+                cleanupSplitter();
                 resizeObserver.disconnect();
                 window.removeEventListener("pointerdown", onPointerDown, true);
                 window.removeEventListener("pointermove", onPointerMove, true);
