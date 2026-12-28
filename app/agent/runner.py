@@ -29,6 +29,8 @@ if TYPE_CHECKING:
     from langchain_core.runnables import RunnableConfig
     from langgraph.types import Checkpointer
 
+    from app.providers.ettu import EttuRealtimeTransitProvider
+
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +196,7 @@ def invoke_agent(
     config: RunnableConfig | None = None,
     requested_routing_provider: str | None = None,
     checkpointer: Checkpointer | None = None,
+    transit_provider: EttuRealtimeTransitProvider | None = None,
     thread_id: str | None = None,
     two_gis_api_key: str | None = None,
 ) -> AgentExecution:
@@ -233,7 +236,7 @@ def invoke_agent(
         return _refusal(name, _UNSUPPORTED_SOURCE, structured_output)
 
     live_transit_provider = (
-        build_live_transit_provider(catalog=catalog)
+        transit_provider or build_live_transit_provider(catalog=catalog)
         if is_osm_provider(name)
         else None
     )

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
+import socket
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
@@ -18,7 +20,9 @@ from app.providers.ettu.models import (
     DEFAULT_ETTU_CACHE_TTL_S,
     ENDPOINT_BY_MODE,
     MAX_CACHE_TTL_S,
+    BusSnapshot,
     EttuResponsePayload,
+    EttuVehiclePayload,
     ParsedSnapshot,
     ParsedVehicle,
     RawSnapshot,
@@ -30,27 +34,74 @@ YEKATERINBURG_TZ = ZoneInfo("Asia/Yekaterinburg")
 _USER_AGENT = "LatLon-Scout/0.1"
 
 
+class EttuError(GeodataProviderError):
+    """Expose only controlled diagnostics, never raw HTTP errors or responses."""
+
+    def __init__(self, message: str, detail_ru: str) -> None:
+        super().__init__(message)
+        self.detail_ru = detail_ru
+
+
+def _connection_error(error: httpx.RequestError) -> EttuError:
+    # HTTPX wraps socket errors via httpcore.
+    cause: BaseException | None = error
+    for _ in range(5):
+        if cause is None:
+            break
+        if isinstance(cause, socket.gaierror):
+            return EttuError(
+                "ETTU DNS resolution failed.", "DNS не смог определить адрес сервера"
+            )
+        if isinstance(cause, ConnectionRefusedError):
+            return EttuError(
+                "ETTU connection refused.", "сервер отклонил подключение"
+            )
+        cause = cause.__cause__ or cause.__context__
+    if isinstance(error, httpx.ProxyError):
+        return EttuError("ETTU proxy error.", "ошибка подключения через прокси")
+    kind = type(error).__name__
+    return EttuError(f"ETTU request failed ({kind}).", f"ошибка сети ({kind})")
+
+
 def parse_ettu_snapshot(
     payload: dict,
     *,
     reference_time: datetime | None = None,
+    mode: TransportMode = TransportMode.TRAM,
 ) -> ParsedSnapshot:
     """Validate and normalize an ETTU boards JSON payload."""
     try:
-        parsed = EttuResponsePayload.model_validate(payload)
+        if mode == TransportMode.BUS:
+            buses = BusSnapshot.model_validate(payload)
+            boards = [
+                EttuVehiclePayload(
+                    ATIME=bus.update_time,
+                    DEV_ID=str(bus.pe),
+                    LAT=bus.latitude,
+                    LON=bus.longitude,
+                    ROUTE=bus.route,
+                    COURSE=bus.course,
+                    ON_ROUTE="1",
+                )
+                for bus in buses.coo
+            ]
+        else:
+            parsed = EttuResponsePayload.model_validate(payload)
+            if parsed.error.code != 0:
+                raise EttuError(
+                    f"The ETTU API returned error code {parsed.error.code}.",
+                    f"код ошибки ЕТТУ {parsed.error.code}",
+                )
+            boards = parsed.vehicles
     except ValidationError as exc:
-        raise GeodataProviderError(
-            "The ETTU API returned an invalid vehicle payload."
+        raise EttuError(
+            "The ETTU API returned an invalid vehicle payload.",
+            "неожиданный формат данных транспорта",
         ) from exc
-
-    if parsed.error.code != 0:
-        raise GeodataProviderError(
-            f"The ETTU API returned error code {parsed.error.code}."
-        )
 
     observed_at = (reference_time or datetime.now(UTC)).astimezone(UTC)
     vehicles: list[ParsedVehicle] = []
-    for raw in parsed.vehicles:
+    for raw in boards:
         try:
             location = Location(latitude=raw.LAT, longitude=raw.LON)
             atime_local_dt = datetime.strptime(
@@ -65,11 +116,21 @@ def parse_ettu_snapshot(
         gps_age_s = max(0, raw_age_s)
         clock_skew_s = abs(raw_age_s) if raw_age_s < 0 else 0
 
-        velocity_kmh = max(0.0, raw.VELOCITY)
-        # ETTU commonly reports a sentinel COURSE of 270 when stationary.
-        compass_bearing = (
-            ettu_course_to_bearing(raw.COURSE) if velocity_kmh > 0 else None
-        )
+        course = raw.COURSE
+        compass_bearing = None
+        if mode == TransportMode.BUS:
+            # coo.php provides compass angles (some exceed 360), but no speed.
+            velocity_kmh = None
+            if course is not None and math.isfinite(course) and course >= 0:
+                compass_bearing = course % 360
+        else:
+            velocity_kmh = max(0.0, raw.VELOCITY)
+            # A stopped board may report 270 as a placeholder for a missing fix.
+            if (
+                course is not None and 0 <= course < 360
+                and (velocity_kmh > 0 or course != 270)
+            ):
+                compass_bearing = ettu_course_to_bearing(course)
         heading_ru = (
             bearing_to_compass_ru(compass_bearing)
             if compass_bearing is not None
@@ -81,9 +142,11 @@ def parse_ettu_snapshot(
                 route=raw.ROUTE.strip(),
                 location=location,
                 velocity_kmh=velocity_kmh,
-                compass_bearing_deg=(
-                    round(compass_bearing, 1) if compass_bearing is not None else None
-                ),
+                device_id=raw.DEV_ID.strip(),
+                gps_time=atime_local_dt,
+                compass_bearing_deg=compass_bearing,
+                bearing_source="course" if compass_bearing is not None else None,
+                bearing_confirmed=compass_bearing is not None and bool(velocity_kmh),
                 heading_ru=heading_ru,
                 on_route=raw.ON_ROUTE.strip() == "1",
                 atime_local=raw.ATIME.strip(),
@@ -99,8 +162,8 @@ def fetch_http_snapshot(
     base_url: str, mode: TransportMode, *, timeout_s: float
 ) -> RawSnapshot:
     """Fetch live vehicle boards from the open ETTU HTTP endpoint."""
-    endpoint_mode = ENDPOINT_BY_MODE[mode]
-    url = f"{base_url}/api/v2/{endpoint_mode}/boards/"
+    url = base_url + ENDPOINT_BY_MODE[mode]
+    params = None if mode == TransportMode.BUS else {"apiKey": "111", "order": "1"}
     headers = {
         "User-Agent": _USER_AGENT,
         "Accept": "application/json, text/javascript, */*; q=0.01",
@@ -110,28 +173,38 @@ def fetch_http_snapshot(
     try:
         response = httpx.get(
             url,
-            params={"apiKey": "111", "order": "1"},
+            params=params,
             headers=headers,
             timeout=timeout_s,
         )
         response.raise_for_status()
     except httpx.TimeoutException:
-        raise GeodataProviderError("The ETTU API timed out.") from None
-    except httpx.HTTPStatusError as exc:
-        raise GeodataProviderError(
-            f"The ETTU API returned HTTP {exc.response.status_code}."
+        raise EttuError(
+            "The ETTU API timed out.", "истекло время ожидания ответа"
         ) from None
-    except httpx.InvalidURL:
-        raise GeodataProviderError("The ETTU base URL is invalid.") from None
-    except httpx.RequestError:
-        raise GeodataProviderError("Could not reach the ETTU API.") from None
+    except httpx.HTTPStatusError as exc:
+        raise EttuError(
+            f"The ETTU API returned HTTP {exc.response.status_code}.",
+            f"сервер вернул HTTP {exc.response.status_code}",
+        ) from None
+    except (httpx.InvalidURL, httpx.UnsupportedProtocol):
+        raise EttuError(
+            "The ETTU base URL is invalid.", "неверный адрес в ETTU_BASE_URL"
+        ) from None
+    except httpx.RequestError as exc:
+        raise _connection_error(exc) from None
 
     try:
         payload = response.json()
     except ValueError:
-        raise GeodataProviderError("The ETTU API returned invalid JSON.") from None
+        raise EttuError(
+            "The ETTU API returned invalid JSON.", "сервер вернул некорректный JSON"
+        ) from None
     if not isinstance(payload, dict):
-        raise GeodataProviderError("The ETTU API response is not a JSON object.")
+        raise EttuError(
+            "The ETTU API response is not a JSON object.",
+            "неожиданная структура JSON",
+        )
 
     reference_time = _parse_http_date(response.headers.get("Date"))
     logger.debug("Fetched ETTU HTTP snapshot mode=%s", mode.value)

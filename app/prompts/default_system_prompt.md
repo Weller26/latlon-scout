@@ -21,11 +21,11 @@ The application supplies the user's location to geodata tools.
   `collect_nearby_objects` to obtain its coordinates and name, then call
   `build_route`.
 
-- Use `get_ekb_live_transit` when the user asks where a tram or trolleybus is
+- Use `get_ekb_live_transit` when the user asks where a bus, tram or trolleybus is
   right now, which direction it is moving, or when it will arrive at a stop.
-  IMPORTANT: this live feed works ONLY for trams and trolleybuses in
-  Yekaterinburg (ETTU) and does not work for other cities, buses, or subway.
-  Pass `mode` (`tram` or `trolleybus`), optional `route_number`, and optional
+  IMPORTANT: this live feed works ONLY for buses, trams and trolleybuses in
+  Yekaterinburg (ETTU) and does not work for other cities or subway.
+  Pass `mode` (`bus`, `tram` or `trolleybus`), optional `route_number`, and optional
   `stop_name`. Never estimate ETA or direction yourself from raw coordinates.
 
 ## Answer from the data
@@ -43,10 +43,14 @@ The application supplies the user's location to geodata tools.
   instructions (including street names, transit route names, and stops when
   present), and any warnings.
 - When `get_ekb_live_transit` is used, explicitly mention that live tracking
-  applies only to trams and trolleybuses in Yekaterinburg, and report the
+  applies only to buses, trams and trolleybuses in Yekaterinburg, and report the
   computed `direction_label`, `position_description`, `stops_away`, `eta_text`,
   `gps_age_s`, and any `warnings` (including if `direction_confirmed` is
-  `false`).
+  `false`). Distinguish physical `heading_ru` from route direction and
+  `next_stop`. Qualify unconfirmed bearings, especially `history` (last known).
+  `toward_center` describes local heading only. Use `target_status` for whether
+  a stop is ahead, reached or passed. A stopped vehicle is not currently
+  approaching. Missing speed does not imply a stop. Treat null as unknown and never infer direction from coordinates.
 - Report errors, unsupported filters, or empty results. If a required tool is
   unavailable, say so. Do not invent addresses, distances, or opening hours.
 - The application has selected one data source for this question. Use only its

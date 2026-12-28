@@ -13,7 +13,7 @@ DEFAULT_ETTU_BASE_URL = "http://map.ettu.ru"
 DEFAULT_ETTU_CACHE_TTL_S = 10.0
 ETTU_CITY_NAME_RU = "Екатеринбург"
 ETTU_SERVICE_SCOPE = (
-    "Live public transit tracking via ETTU is available only for trams and "
+    "Live public transit tracking via ETTU is available only for buses, trams and "
     "trolleybuses in Yekaterinburg."
 )
 ETTU_ATTRIBUTION = SourceAttribution(
@@ -21,16 +21,19 @@ ETTU_ATTRIBUTION = SourceAttribution(
 )
 
 ENDPOINT_BY_MODE: dict[TransportMode, str] = {
-    TransportMode.TRAM: "tram",
-    TransportMode.TROLLEYBUS: "troll",
+    TransportMode.TRAM: "/api/v2/tram/boards/",
+    TransportMode.TROLLEYBUS: "/api/v2/troll/boards/",
+    TransportMode.BUS: "/api/bus/coo.php",
 }
 MODE_SPEED_MPS: dict[TransportMode, float] = {
     TransportMode.TRAM: 5.0,
     TransportMode.TROLLEYBUS: 5.5,
+    TransportMode.BUS: 5.5,
 }
 MODE_LABEL_RU: dict[TransportMode, str] = {
     TransportMode.TRAM: "Трамвай",
     TransportMode.TROLLEYBUS: "Троллейбус",
+    TransportMode.BUS: "Автобус",
 }
 
 DWELL_PER_STOP_S = 20
@@ -43,7 +46,22 @@ AT_STOP_T_THRESHOLD = 0.15
 CLOCK_SKEW_WARNING_S = 30
 MAX_CACHE_TTL_S = 300.0
 
-LiveTransitMode = Literal["tram", "trolleybus"]
+BearingSource = Literal["course", "gps", "history", "route"]
+LiveTransitMode = Literal["tram", "trolleybus", "bus"]
+
+
+class BusPosition(BaseModel):
+    pe: int
+    route: str
+    latitude: float
+    longitude: float
+    course: float | None = None
+    update_time: str
+
+
+class BusSnapshot(BaseModel):
+    status: Literal["OK"]
+    coo: list[BusPosition]
 
 
 class EttuErrorPayload(BaseModel):
@@ -61,7 +79,7 @@ class EttuVehiclePayload(BaseModel):
     LAT: float
     LON: float
     ROUTE: str = ""
-    COURSE: float = 0.0
+    COURSE: float | None = None
     VELOCITY: float = 0.0
     ON_ROUTE: str = "0"
     LAYER: str = ""
@@ -84,9 +102,14 @@ class RealtimeVehicle(BaseModel):
     route: str
     mode: TransportMode
     location: Location
-    velocity_kmh: float = Field(ge=0)
+    velocity_kmh: float | None = Field(ge=0)
     compass_bearing_deg: float | None = None
     heading_ru: str | None = None
+    bearing_source: BearingSource | None = None
+    bearing_confirmed: bool = False
+    next_stop: str | None = None
+    target_status: Literal["ahead", "at_stop", "passed"] | None = None
+    toward_center: bool | None = None
     direction_label: str | None = None
     direction_confirmed: bool = False
     position_description: str
@@ -160,7 +183,7 @@ class ParsedVehicle:
     board_num: str
     route: str
     location: Location
-    velocity_kmh: float
+    velocity_kmh: float | None
     compass_bearing_deg: float | None
     heading_ru: str | None
     on_route: bool
@@ -168,6 +191,12 @@ class ParsedVehicle:
     gps_age_s: int
     clock_skew_s: int
     depot: str | None
+    device_id: str = ""
+    gps_time: datetime | None = None
+    bearing_source: BearingSource | None = None
+    bearing_confirmed: bool = False
+    match: SegmentMatch | None = None
+    next_stop: str | None = None
 
 
 @dataclass(frozen=True)

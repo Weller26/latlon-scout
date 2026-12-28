@@ -24,7 +24,11 @@ from app.geodata import (
     format_distance,
     format_duration,
 )
-from app.providers.ettu import EttuRealtimeTransitProvider, LiveTransitMode
+from app.providers.ettu import (
+    EttuRealtimeTransitProvider,
+    LiveTransitMode,
+    RealtimeVehicle,
+)
 
 
 def build_find_nearby_tool(
@@ -202,11 +206,19 @@ def build_route_tool(
     return build_route
 
 
+def _transit_direction(vehicle: RealtimeVehicle) -> dict:
+    return vehicle.model_dump(include={
+        "heading_ru", "compass_bearing_deg", "bearing_source", "bearing_confirmed",
+        "direction_label", "direction_confirmed", "next_stop", "target_status",
+        "toward_center",
+    })
+
+
 def build_live_transit_tool(
     provider: EttuRealtimeTransitProvider,
     provider_name: str = "ettu_ekb",
 ) -> BaseTool:
-    """Create the live Yekaterinburg tram and trolleybus tracking tool."""
+    """Create the live Yekaterinburg public transport tracking tool."""
 
     @tool(parse_docstring=True)
     def get_ekb_live_transit(
@@ -217,15 +229,14 @@ def build_live_transit_tool(
         radius_m: RadiusMeters = 1500,
         limit: ResultLimit = DEFAULT_LIMIT,
     ) -> dict:
-        """Find live positions and estimated arrivals of trams and trolleybuses in Yekaterinburg.
+        """Find live transit positions and estimated arrivals in Yekaterinburg.
 
-        IMPORTANT: This tool works ONLY for Yekaterinburg (ETTU live feed) and
-        supports only 'tram' and 'trolleybus'. It does NOT work for other cities,
-        buses, or subway. Always rely on the computed position_description,
-        direction_label, stops_away, and eta_text instead of raw coordinates.
+        The ETTU feed covers only buses, trams and trolleybuses in Yekaterinburg.
+        A null velocity means unknown speed. Use the computed position_description,
+        direction_label, stops_away and eta_text instead of raw coordinates.
 
         Args:
-            mode: Live transit type in Yekaterinburg ('tram' or 'trolleybus').
+            mode: Live transit type in Yekaterinburg ('bus', 'tram' or 'trolleybus').
             route_number: Optional route number, such as '18' or '36'.
             stop_name: Optional target stop name, such as 'Металлургов'.
             radius_m: Search radius in meters when route_number is omitted.
@@ -260,8 +271,7 @@ def build_live_transit_tool(
                 {
                     "board_num": item.vehicle.board_num,
                     "route": item.vehicle.route,
-                    "direction_label": item.vehicle.direction_label,
-                    "direction_confirmed": item.vehicle.direction_confirmed,
+                    **_transit_direction(item.vehicle),
                     "position_description": item.vehicle.position_description,
                     "target_stop_name": item.target_stop_name,
                     "stops_away": item.stops_away,
@@ -276,7 +286,6 @@ def build_live_transit_tool(
                         else f"~{format_duration(item.eta_s)}"
                     ),
                     "velocity_kmh": item.vehicle.velocity_kmh,
-                    "heading_ru": item.vehicle.heading_ru,
                     "gps_age_s": item.vehicle.gps_age_s,
                     "atime_local": item.vehicle.atime_local,
                 }
@@ -286,15 +295,13 @@ def build_live_transit_tool(
                 {
                     "board_num": vehicle.board_num,
                     "route": vehicle.route,
-                    "direction_label": vehicle.direction_label,
-                    "direction_confirmed": vehicle.direction_confirmed,
+                    **_transit_direction(vehicle),
                     "position_description": vehicle.position_description,
                     "distance_from_user_m": vehicle.distance_from_user_m,
                     "distance_from_user_text": format_distance(
                         vehicle.distance_from_user_m
                     ),
                     "velocity_kmh": vehicle.velocity_kmh,
-                    "heading_ru": vehicle.heading_ru,
                     "gps_age_s": vehicle.gps_age_s,
                     "atime_local": vehicle.atime_local,
                     "location": vehicle.location.model_dump(mode="json"),

@@ -56,7 +56,82 @@ function shouldIgnoreMapClick(state, event) {
     return false;
 }
 
+function vehicleDetails(vehicle) {
+    const confirmed = vehicle.directionConfirmed;
+    let heading = "Направление определить не удалось";
+    if (vehicle.heading && Number.isFinite(vehicle.bearing)) {
+        const symbol = "↑↗→↘↓↙←↖"[Math.round(vehicle.bearing / 45) % 8];
+        const prefix = vehicle.bearingSource === "history"
+            ? "Последнее известное направление"
+            : vehicle.bearingConfirmed ? "Направление движения" : "Предположительно";
+        heading = `${prefix}: ${vehicle.heading} ${symbol}`;
+    }
+    return [
+        vehicle.board && `Борт №${vehicle.board}`,
+        Number.isFinite(vehicle.speed) && `Скорость: ${vehicle.speed} км/ч`,
+        Number.isFinite(vehicle.speed) && `Состояние: ${vehicle.speed > 0 ? "движется" : "стоит"}`,
+        heading,
+        vehicle.direction && `${confirmed ? "Следует" : "Предположительно"}: ${vehicle.direction}`,
+        vehicle.nextStop && `Следующая остановка${confirmed ? "" : " (вероятно)"}: ${vehicle.nextStop}`,
+        `Время GPS-отметки: ${vehicle.time}`,
+        "Источник: ЕТТУ",
+    ];
+}
+
+const vehicleNames = { tram: "Трамвай", trolleybus: "Троллейбус", bus: "Автобус" };
+
+function vehicleIcon(vehicle) {
+    const content = document.createElement("span");
+    content.className = "latlon-vehicle-body";
+    if (Number.isFinite(vehicle.bearing)) {
+        content.classList.add("oriented");
+        const ns = "http://www.w3.org/2000/svg";
+        const shape = document.createElementNS(ns, "svg");
+        shape.setAttribute("viewBox", "-27 -27 54 54");
+        shape.setAttribute("aria-hidden", "true");
+        shape.style.transform = `rotate(${vehicle.bearing}deg)`;
+        const outline = document.createElementNS(ns, "path");
+        // A pointed nose and a notched tail distinguish opposite headings.
+        outline.setAttribute("d", "M0 -25 L16 -5 L18 17 L0 13 L-18 17 L-16 -5 Z");
+        if (!vehicle.bearingConfirmed) outline.setAttribute("stroke-dasharray", "4 3");
+        shape.appendChild(outline);
+        content.appendChild(shape);
+    }
+    const number = document.createElement("span");
+    number.className = "latlon-route-number";
+    number.textContent = vehicle.route;
+    if (vehicle.route.length > 2) content.classList.add("long-route");
+    content.appendChild(number);
+    return content;
+}
+
+function updateVehicleSize(map) {
+    const size = Math.max(30, Math.min(42, 36 + (map.getZoom() - 15) * 3));
+    map.getContainer().style.setProperty("--vehicle-size", `${size}px`);
+}
+
+function updateVehicles(L, state, vehicles) {
+    const key = JSON.stringify(vehicles);
+    if (state.vehicleKey === key) return;
+
+    state.vehicleLayer.clearLayers();
+    for (const vehicle of vehicles) {
+        const title = `${vehicleNames[vehicle.mode]} №${vehicle.route}`;
+        const icon = L.divIcon({
+            className: `latlon-vehicle latlon-${vehicle.mode}`,
+            html: vehicleIcon(vehicle),
+            iconSize: [32, 32],
+        });
+        L.marker([vehicle.lat, vehicle.lon], { icon, title, riseOnHover: true })
+            .addTo(state.vehicleLayer)
+            .bindPopup(buildPopupElement(title, vehicleDetails(vehicle)));
+    }
+    state.vehicleKey = key;
+}
+
 function updateMapContent(L, state, data) {
+    state.map.getContainer().classList.toggle("latlon-directions", data.showDirection !== false);
+    updateVehicles(L, state, data.vehicles || []);
     const origin = [data.origin.lat, data.origin.lon];
     const originKey = `${origin[0].toFixed(6)},${origin[1].toFixed(6)}`;
     const overlayKey = JSON.stringify({
@@ -178,6 +253,8 @@ export default function(component) {
                 tap: false,
             }).setView(origin, 15);
 
+            updateVehicleSize(map);
+            map.on("zoomend", () => updateVehicleSize(map));
             map.attributionControl.setPrefix(false)
 
             L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -198,6 +275,7 @@ export default function(component) {
                 map,
                 originMarker,
                 overlayLayer,
+                vehicleLayer: L.layerGroup().addTo(map),
                 setTriggerValue,
                 isDragging: false,
                 lastDragEndAt: 0,

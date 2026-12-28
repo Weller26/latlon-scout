@@ -34,7 +34,7 @@ def parse_args() -> argparse.Namespace:
     )
     transit = commands.add_parser(
         "transit",
-        help="Track live trams and trolleybuses (Yekaterinburg only, ETTU)",
+        help="Track live buses, trams and trolleybuses (Yekaterinburg only, ETTU)",
     )
     ask = commands.add_parser("ask", help="Ask the agent a question")
     chat = commands.add_parser(
@@ -112,7 +112,7 @@ def parse_args() -> argparse.Namespace:
 
     transit.add_argument(
         "--mode",
-        choices=("tram", "trolleybus"),
+        choices=("tram", "trolleybus", "bus"),
         default="tram",
         help="Live transit mode (Yekaterinburg only)",
     )

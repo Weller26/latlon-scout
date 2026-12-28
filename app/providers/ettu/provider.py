@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from threading import Lock
@@ -22,7 +23,9 @@ from app.providers.ettu.client import (
 from app.providers.ettu.geometry import (
     ensure_in_yekaterinburg,
     normalize_route_ref,
+    toward_center,
 )
+from app.providers.ettu.history import VehicleHistory
 from app.providers.ettu.models import (
     CLOCK_SKEW_WARNING_S,
     DEFAULT_ETTU_BASE_URL,
@@ -33,7 +36,6 @@ from app.providers.ettu.models import (
     ParsedVehicle,
     RealtimeVehicle,
     RouteDirection,
-    SegmentMatch,
     SnapshotFetcher,
     TransitArrivalsResult,
     VehicleArrival,
@@ -42,7 +44,7 @@ from app.providers.ettu.routes import (
     compute_arrival,
     describe_position,
     load_mode_routes,
-    match_vehicle_to_directions,
+    orient_vehicle,
     resolve_target_stops,
 )
 from app.providers.osm_sqlite import configured_sqlite_path
@@ -51,7 +53,7 @@ logger = logging.getLogger(__name__)
 
 
 class EttuRealtimeTransitProvider:
-    """Live tram and trolleybus tracker for Yekaterinburg backed by map.ettu.ru."""
+    """Live public transport tracker for Yekaterinburg backed by map.ettu.ru."""
 
     attribution = ETTU_ATTRIBUTION
 
@@ -79,12 +81,21 @@ class EttuRealtimeTransitProvider:
         self._timeout_s = timeout_s
         self._fetcher = fetcher
 
+        self._history = VehicleHistory()
         self._cache_lock = Lock()
         self._cache: dict[TransportMode, tuple[float, ParsedSnapshot]] = {}
         self._routes_lock = Lock()
         self._routes_by_mode: dict[
             TransportMode, dict[str, tuple[RouteDirection, ...]]
         ] = {}
+
+    def get_active_snapshot(self, mode: TransportMode) -> ParsedSnapshot:
+        """Return all fresh, in-service vehicles for the city map."""
+        if mode not in ENDPOINT_BY_MODE:
+            raise UnsupportedGeodataFilter(f"Unsupported ETTU mode: {mode.value}")
+        snapshot = self._get_snapshot(mode, refresh=True)
+        active = self._filter_active_vehicles(snapshot.vehicles, None, [])
+        return ParsedSnapshot(snapshot.observed_at, tuple(active))
 
     def get_transit_status(
         self,
@@ -100,24 +111,24 @@ class EttuRealtimeTransitProvider:
         ensure_in_yekaterinburg(origin)
         if mode not in ENDPOINT_BY_MODE:
             raise UnsupportedGeodataFilter(
-                f"ETTU live tracking supports only tram and trolleybus in "
+                f"ETTU live tracking supports only bus, tram and trolleybus in "
                 f"Yekaterinburg, not '{mode.value}'."
             )
 
         snapshot = self._get_snapshot(mode)
         normalized_route = route_number.strip() if route_number else None
         directions = (
-            self._get_route_directions(mode, normalized_route)
+            self._get_mode_routes(mode).get(normalize_route_ref(normalized_route), ())
             if normalized_route
             else ()
         )
         warnings: list[str] = [
-            "Данные реального времени доступны только для трамваев и троллейбусов "
+            "Данные реального времени доступны для автобусов, трамваев и троллейбусов "
             "Екатеринбурга (источник: ETTU).",
         ]
         if not self._catalog_path.is_file():
             warnings.append(
-                "Локальный каталог OSM SQLite не найден: направление и ETA "
+                "Локальный каталог OSM SQLite не найден: направление маршрута и ETA "
                 "рассчитываться не будут."
             )
 
@@ -207,8 +218,8 @@ class EttuRealtimeTransitProvider:
         oriented_vehicles: list[RealtimeVehicle] = []
         arrivals: list[VehicleArrival] = []
         for raw in raw_vehicles:
-            match = match_vehicle_to_directions(raw, directions)
-            vehicle = _to_realtime_vehicle(raw, mode, origin, match)
+            match = raw.match
+            vehicle = _to_realtime_vehicle(raw, mode, origin)
             oriented_vehicles.append(vehicle)
             if not target_matches or match is None:
                 continue
@@ -216,7 +227,12 @@ class EttuRealtimeTransitProvider:
             if target_idx is None:
                 continue
             arrival = compute_arrival(vehicle, match, target_idx)
-            if arrival is not None:
+            if arrival is None:
+                vehicle.target_status = "passed"
+            else:
+                vehicle.target_status = (
+                    "at_stop" if arrival.stops_away == 0 else "ahead"
+                )
                 arrivals.append(arrival)
 
         oriented_vehicles.sort(key=lambda item: item.distance_from_user_m)
@@ -239,12 +255,12 @@ class EttuRealtimeTransitProvider:
 
         if unconfirmed_count:
             warnings.append(
-                f"У {unconfirmed_count} борт. направление определено предположительно "
+                f"У {unconfirmed_count} борт. направление не подтверждено "
                 "(борт стоит или поворачивает, либо курс ETTU не совпал с сегментом)."
             )
         if target_matches and not arrivals:
             warnings.append(
-                "Нет свежих бортов, приближающихся к указанной остановке."
+                "Нет данных о приближении бортов к указанной остановке."
             )
 
         resolved_name, resolved_loc = _pick_target_stop(
@@ -278,9 +294,7 @@ class EttuRealtimeTransitProvider:
             dist_m = straight_line_distance_m(origin, raw.location)
             if not route_number and dist_m > radius_m:
                 continue
-            directions = self._get_route_directions(mode, raw.route)
-            match = match_vehicle_to_directions(raw, directions) if directions else None
-            enriched.append(_to_realtime_vehicle(raw, mode, origin, match))
+            enriched.append(_to_realtime_vehicle(raw, mode, origin))
 
         enriched.sort(key=lambda item: item.distance_from_user_m)
         if not enriched:
@@ -296,11 +310,16 @@ class EttuRealtimeTransitProvider:
             warnings=warnings,
         )
 
-    def _get_snapshot(self, mode: TransportMode) -> ParsedSnapshot:
+    def _get_snapshot(
+        self, mode: TransportMode, *, refresh: bool = False
+    ) -> ParsedSnapshot:
         now = monotonic()
         with self._cache_lock:
             cached = self._cache.get(mode)
-            if cached is not None and now - cached[0] < self._cache_ttl_s:
+            if (
+                not refresh and cached is not None
+                and now - cached[0] < self._cache_ttl_s
+            ):
                 return cached[1]
 
         raw_snapshot = (
@@ -311,46 +330,61 @@ class EttuRealtimeTransitProvider:
             )
         )
         parsed = parse_ettu_snapshot(
-            raw_snapshot.payload, reference_time=raw_snapshot.reference_time
+            raw_snapshot.payload, reference_time=raw_snapshot.reference_time, mode=mode
         )
         logger.info(
             "Fetched ETTU snapshot mode=%s total_vehicles=%d",
             mode.value,
             len(parsed.vehicles),
         )
+        routes = self._get_mode_routes(mode)
         with self._cache_lock:
-            self._cache[mode] = (now, parsed)
-        return parsed
+            cached = self._cache.get(mode)
+            if cached and cached[1].observed_at > parsed.observed_at:
+                return cached[1]
+            self._history.expire(parsed.observed_at)
+            vehicles = []
+            for vehicle in parsed.vehicles:
+                if (
+                    vehicle.on_route and vehicle.route
+                    and vehicle.gps_age_s <= self._max_vehicle_age_s
+                ):
+                    vehicle = self._history.observe(mode, vehicle, parsed.observed_at)
+                    directions = routes.get(normalize_route_ref(vehicle.route), ())
+                    vehicle = orient_vehicle(vehicle, directions)
+                vehicles.append(vehicle)
+            snapshot = replace(parsed, vehicles=tuple(vehicles))
+            self._cache[mode] = (now, snapshot)
+        return snapshot
 
-    def _get_route_directions(
-        self, mode: TransportMode, route_number: str
-    ) -> tuple[RouteDirection, ...]:
+    def _get_mode_routes(
+        self, mode: TransportMode
+    ) -> dict[str, tuple[RouteDirection, ...]]:
         if not self._catalog_path.is_file():
-            return ()
+            return {}
         with self._routes_lock:
             mode_routes = self._routes_by_mode.get(mode)
             if mode_routes is None:
                 mode_routes = load_mode_routes(self._catalog_path, mode)
                 self._routes_by_mode[mode] = mode_routes
-        return mode_routes.get(normalize_route_ref(route_number), ())
+        return mode_routes
 
 
 def _to_realtime_vehicle(
     raw: ParsedVehicle,
     mode: TransportMode,
     origin: Location,
-    match: SegmentMatch | None,
 ) -> RealtimeVehicle:
+    match = raw.match
     if match is not None:
         position_description = describe_position(raw.location, match)
         direction_label = match.direction.direction_label
         direction_confirmed = match.direction_confirmed
     else:
-        position_description = (
-            "движется вне известных сегментов маршрута OSM"
-            if raw.velocity_kmh > 0
-            else "стоит (вне известных сегментов маршрута OSM)"
-        )
+        position_description = "сегмент маршрута не определён"
+        if raw.velocity_kmh is not None:
+            state = "движется" if raw.velocity_kmh > 0 else "стоит"
+            position_description = f"{state} ({position_description})"
         direction_label = None
         direction_confirmed = False
 
@@ -362,6 +396,10 @@ def _to_realtime_vehicle(
         velocity_kmh=raw.velocity_kmh,
         compass_bearing_deg=raw.compass_bearing_deg,
         heading_ru=raw.heading_ru,
+        bearing_source=raw.bearing_source,
+        bearing_confirmed=raw.bearing_confirmed,
+        next_stop=raw.next_stop,
+        toward_center=toward_center(raw.location, raw.compass_bearing_deg),
         direction_label=direction_label,
         direction_confirmed=direction_confirmed,
         position_description=position_description,

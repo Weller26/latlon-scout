@@ -25,6 +25,7 @@ from app.providers import (
     build_routing_provider,
 )
 from app.providers.ettu import TransitArrivalsResult
+from app.providers.ettu.models import MODE_LABEL_RU
 
 _MODE_NAMES_RU = {
     RouteMode.WALKING: "Пешком",
@@ -159,8 +160,12 @@ def transit_command(args: Namespace) -> str:
     return _format_transit_text(result)
 
 
+def _format_speed(speed: float | None) -> str:
+    return f"{speed:.0f} км/ч" if speed is not None else "неизвестна"
+
+
 def _format_transit_text(result: TransitArrivalsResult) -> str:
-    mode_ru = "Трамвай" if result.mode == TransportMode.TRAM else "Троллейбус"
+    mode_ru = MODE_LABEL_RU[result.mode]
     route_label = f" №{result.route}" if result.route else ""
     stop_label = (
         f" до остановки «{result.target_stop_name}»"
@@ -186,7 +191,7 @@ def _format_transit_text(result: TransitArrivalsResult) -> str:
             lines.append(
                 f"- Борт {v.board_num} ({direction}{confirmed}): {eta}, "
                 f"{item.stops_away} ост., {format_distance(item.distance_along_route_m)} "
-                f"— {v.position_description} (скорость {v.velocity_kmh:.0f} км/ч, "
+                f"— {v.position_description} (скорость {_format_speed(v.velocity_kmh)}, "
                 f"GPS {v.gps_age_s} с назад)"
             )
     elif result.vehicles:
@@ -200,7 +205,7 @@ def _format_transit_text(result: TransitArrivalsResult) -> str:
                 f"- {mode_ru} №{v.route}, борт {v.board_num} "
                 f"({direction}{confirmed}): {v.position_description} "
                 f"({format_distance(v.distance_from_user_m)} от вас, "
-                f"{v.velocity_kmh:.0f} км/ч{heading}, GPS {v.gps_age_s} с назад)"
+                f"скорость {_format_speed(v.velocity_kmh)}{heading}, GPS {v.gps_age_s} с назад)"
             )
     for warning in result.warnings:
         lines.append(f"Примечание: {warning}")

@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
     from langgraph.types import Checkpointer
 
+    from app.providers.ettu import EttuRealtimeTransitProvider
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_TWO_GIS_CALLS_PER_TURN = 3
@@ -152,6 +154,7 @@ def execute_web_query(
     two_gis_api_key: str | None = None,
     structured_output: bool = False,
     checkpointer: Checkpointer | None = None,
+    transit_provider: EttuRealtimeTransitProvider | None = None,
     thread_id: str | None = None,
 ) -> WebAgentResult:
     """Execute a geospatial agent query with the resolved model configuration."""
@@ -185,6 +188,7 @@ def execute_web_query(
                 requested_routing_provider=requested_routing_provider,
                 checkpointer=checkpointer,
                 thread_id=thread_id,
+                transit_provider=transit_provider,
                 two_gis_api_key=normalized_two_gis_key,
             )
             answer = execution.answer

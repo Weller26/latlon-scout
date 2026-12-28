@@ -4,6 +4,7 @@ import json
 import logging
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 from app.geodata import Location, TransportMode, straight_line_distance_m
@@ -15,6 +16,7 @@ from app.providers.ettu.geometry import (
     project_point_to_segment,
     significant_tokens,
 )
+from app.providers.ettu.history import with_bearing
 from app.providers.ettu.models import (
     AT_STOP_DISTANCE_M,
     AT_STOP_T_THRESHOLD,
@@ -177,74 +179,90 @@ def match_vehicle_to_directions(
     directions: tuple[RouteDirection, ...],
 ) -> SegmentMatch | None:
     """Project a vehicle onto the best matching route direction and segment."""
-    confirmed: list[SegmentMatch] = []
-    fallback: list[SegmentMatch] = []
-
+    candidates: list[SegmentMatch] = []
+    nearest = MAX_MATCH_DISTANCE_M
+    bearing = vehicle.compass_bearing_deg
     for direction in directions:
-        best_confirmed: SegmentMatch | None = None
-        best_fallback: SegmentMatch | None = None
-        for idx in range(len(direction.stops) - 1):
-            start = direction.stops[idx].location
-            end = direction.stops[idx + 1].location
+        stops = direction.stops
+        for idx, (first, second) in enumerate(zip(stops, stops[1:])):
+            start, end = first.location, second.location
             t, dist_m = project_point_to_segment(vehicle.location, start, end)
-            if dist_m > MAX_MATCH_DISTANCE_M:
+            if dist_m > MAX_MATCH_DISTANCE_M or start == end:
                 continue
-            seg_bearing = compass_bearing_deg(start, end)
-            if vehicle.compass_bearing_deg is not None:
-                diff = angular_diff_deg(vehicle.compass_bearing_deg, seg_bearing)
-                if diff <= CONFIRMED_BEARING_DIFF_DEG:
-                    candidate = SegmentMatch(
-                        direction=direction,
-                        seg_idx=idx,
-                        t=t,
-                        dist_to_route_m=dist_m,
-                        seg_bearing_deg=seg_bearing,
-                        bearing_diff_deg=diff,
-                        direction_confirmed=True,
-                    )
-                    if best_confirmed is None or _match_rank(candidate) < _match_rank(
-                        best_confirmed
-                    ):
-                        best_confirmed = candidate
-                elif diff <= MAX_FALLBACK_BEARING_DIFF_DEG:
-                    candidate = SegmentMatch(
-                        direction=direction,
-                        seg_idx=idx,
-                        t=t,
-                        dist_to_route_m=dist_m,
-                        seg_bearing_deg=seg_bearing,
-                        bearing_diff_deg=diff,
-                        direction_confirmed=False,
-                    )
-                    if best_fallback is None or candidate.dist_to_route_m < (
-                        best_fallback.dist_to_route_m
-                    ):
-                        best_fallback = candidate
-            else:
-                candidate = SegmentMatch(
+            nearest = min(nearest, dist_m)
+            angle = compass_bearing_deg(start, end)
+            diff = angular_diff_deg(bearing, angle) if bearing is not None else None
+            if diff is not None and diff > MAX_FALLBACK_BEARING_DIFF_DEG:
+                continue
+            candidates.append(
+                SegmentMatch(
                     direction=direction,
                     seg_idx=idx,
                     t=t,
                     dist_to_route_m=dist_m,
-                    seg_bearing_deg=seg_bearing,
-                    bearing_diff_deg=None,
-                    direction_confirmed=False,
+                    seg_bearing_deg=angle,
+                    bearing_diff_deg=diff,
+                    direction_confirmed=(
+                        vehicle.bearing_confirmed
+                        and diff is not None
+                        and diff <= CONFIRMED_BEARING_DIFF_DEG
+                    ),
                 )
-                if best_fallback is None or candidate.dist_to_route_m < (
-                    best_fallback.dist_to_route_m
-                ):
-                    best_fallback = candidate
+            )
 
-        if best_confirmed is not None:
-            confirmed.append(best_confirmed)
-        elif best_fallback is not None:
-            fallback.append(best_fallback)
+    # Do not snap to a distant parallel segment just because its bearing fits.
+    nearby = [m for m in candidates if m.dist_to_route_m <= nearest + 35]
+    if not nearby or (bearing is None and nearest > AT_STOP_DISTANCE_M):
+        return None
+    aligned = [
+        m for m in nearby if m.bearing_diff_deg is not None
+        and m.bearing_diff_deg <= CONFIRMED_BEARING_DIFF_DEG
+    ]
+    choices = aligned or nearby
+    best = min(choices, key=_match_rank)
+    for other in choices:
+        if other is best or other.dist_to_route_m > best.dist_to_route_m + 20:
+            continue
+        if other.direction is best.direction and abs(other.seg_idx - best.seg_idx) == 1:
+            if angular_diff_deg(other.seg_bearing_deg, best.seg_bearing_deg) < 60:
+                continue
+        if (other.bearing_diff_deg or 0) - (best.bearing_diff_deg or 0) < 20:
+            # Shared tracks, a crossing or an ambiguous fork.
+            return None
+    return best
 
-    if confirmed:
-        return min(confirmed, key=_match_rank)
-    if fallback:
-        return min(fallback, key=lambda item: item.dist_to_route_m)
-    return None
+
+def _is_loop(direction: RouteDirection) -> bool:
+    stops = direction.stops
+    return len(stops) > 2 and stops[0].stop_id == stops[-1].stop_id
+
+
+def orient_vehicle(
+    vehicle: ParsedVehicle, directions: tuple[RouteDirection, ...]
+) -> ParsedVehicle:
+    """Keep physical heading separate from the ordered OSM stop sequence."""
+    if not directions:
+        return vehicle
+    match = match_vehicle_to_directions(vehicle, directions)
+    if match is None:
+        return vehicle
+    stops = match.direction.stops
+    idx = match.seg_idx + 1
+    distance = straight_line_distance_m(vehicle.location, stops[idx].location)
+    at_end = distance <= AT_STOP_DISTANCE_M
+    if at_end and match.t >= 0.5:
+        idx += 1
+        if idx == len(stops):
+            if _is_loop(match.direction):
+                idx = 1
+            elif not vehicle.velocity_kmh:
+                # An incoming heading at a terminus cannot predict the return trip.
+                return vehicle
+    if vehicle.compass_bearing_deg is None:
+        vehicle = with_bearing(vehicle, match.seg_bearing_deg, "route")
+    return replace(
+        vehicle, match=match, next_stop=stops[idx].name if idx < len(stops) else None
+    )
 
 
 def compute_arrival(
@@ -258,6 +276,8 @@ def compute_arrival(
     target_stop = stops[target_idx]
 
     dist_to_target = straight_line_distance_m(vehicle.location, target_stop.location)
+    if _is_loop(match.direction) and target_idx == len(stops) - 1:
+        target_idx = 0
     if match.seg_idx == target_idx and (
         match.t <= AT_STOP_T_THRESHOLD or dist_to_target <= AT_STOP_DISTANCE_M
     ):
@@ -268,13 +288,17 @@ def compute_arrival(
             distance_along_route_m=dist_to_target,
             eta_s=0,
         )
-    if match.seg_idx >= target_idx:
+    wraps = match.seg_idx >= target_idx
+    if wraps and not _is_loop(match.direction):
         return None
 
     seg_len = cum_dist[match.seg_idx + 1] - cum_dist[match.seg_idx]
     remaining_on_seg = round(seg_len * (1.0 - match.t))
     distance_m = remaining_on_seg + (cum_dist[target_idx] - cum_dist[match.seg_idx + 1])
     stops_away = target_idx - match.seg_idx
+    if wraps:
+        distance_m += cum_dist[-1]
+        stops_away += len(stops) - 1
 
     if dist_to_target <= AT_STOP_DISTANCE_M and stops_away == 1:
         stops_away = 0
@@ -282,7 +306,7 @@ def compute_arrival(
 
     speed_mps = MODE_SPEED_MPS[vehicle.mode]
     travel_s = round(distance_m / speed_mps) + max(0, stops_away - 1) * DWELL_PER_STOP_S
-    eta_s = max(0, travel_s - vehicle.gps_age_s)
+    eta_s = 0 if stops_away == 0 else max(1, travel_s - vehicle.gps_age_s)
     return VehicleArrival(
         vehicle=vehicle,
         target_stop_name=target_stop.name,
@@ -301,10 +325,9 @@ def describe_position(location: Location, match: SegmentMatch) -> str:
         or straight_line_distance_m(location, from_stop.location) <= AT_STOP_DISTANCE_M
     ):
         return f"на остановке «{from_stop.name}»"
-    if (
-        match.t >= 1.0 - AT_STOP_T_THRESHOLD
-        or straight_line_distance_m(location, to_stop.location) <= AT_STOP_DISTANCE_M
-    ):
+    if straight_line_distance_m(location, to_stop.location) <= AT_STOP_DISTANCE_M:
+        return f"на остановке «{to_stop.name}»"
+    if match.t >= 1.0 - AT_STOP_T_THRESHOLD:
         return f"подъезжает к остановке «{to_stop.name}»"
     return f"между остановками «{from_stop.name}» и «{to_stop.name}»"
 

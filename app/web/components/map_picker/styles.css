@@ -17,3 +17,87 @@
     font-size: 0.9rem;
     color: var(--st-text-color, #333);
 }
+
+.latlon-tram {
+    --vehicle-color: #7736ba;
+    --vehicle-radius: 6px;
+}
+
+.latlon-trolleybus {
+    --vehicle-color: #0369a1;
+    --vehicle-radius: 50%;
+}
+
+.latlon-bus {
+    --vehicle-color: #047857;
+    --vehicle-radius: 12px;
+}
+
+.latlon-vehicle {
+    display: grid;
+    place-items: center;
+    color: white;
+    font: bold 12px/1 system-ui, sans-serif;
+    filter: drop-shadow(0 1px 2px #0008);
+}
+
+.latlon-vehicle-body {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 24px;
+    border: 2px solid white;
+    border-radius: var(--vehicle-radius);
+    background: var(--vehicle-color);
+}
+
+.latlon-route-number {
+    position: relative;
+    z-index: 1;
+    color: white;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px #0009;
+    pointer-events: none;
+}
+
+.latlon-directions .oriented .latlon-route-number {
+    font-size: clamp(10px, calc(var(--vehicle-size, 36px) / 3), 13px);
+}
+
+.latlon-directions .oriented.long-route .latlon-route-number {
+    font-size: 10px;
+    letter-spacing: -0.65px;
+}
+
+.latlon-vehicle-body.long-route > svg {
+    --arrow-size: max(36px, var(--vehicle-size, 36px));
+}
+
+.latlon-vehicle-body > svg {
+    --arrow-size: var(--vehicle-size, 36px);
+    display: none;
+    position: absolute;
+    top: calc(50% - var(--arrow-size) / 2);
+    left: calc(50% - var(--arrow-size) / 2);
+    width: var(--arrow-size);
+    height: var(--arrow-size);
+    transform-origin: center;
+    fill: var(--vehicle-color);
+    stroke: white;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.latlon-directions .latlon-vehicle-body.oriented {
+    background: transparent;
+    border-color: transparent;
+}
+
+.latlon-directions .latlon-vehicle-body > svg {
+    display: block;
+    /* Override Leaflet's SVG stacking order so the number stays on top. */
+    z-index: 0;
+    pointer-events: visiblePainted;
+}

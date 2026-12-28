@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
 from typing import Any
 
-from app.geodata import Location
+from app.geodata import Location, TransportMode
 from app.providers import format_provider_label
+from app.providers.ettu.models import ParsedVehicle
 from app.web.service import MapPlace, RouteSummary
 
 _COMPONENT_LOCK = Lock()
@@ -66,11 +68,37 @@ def render_interactive_map(
     places: tuple[MapPlace, ...] = (),
     route: RouteSummary | None = None,
     *,
+    vehicles: Sequence[tuple[TransportMode, ParsedVehicle]] = (),
+    show_direction: bool = True,
     key: str = "interactive_map",
 ) -> PickedPoint | None:
     """Render an interactive Leaflet map that returns clicked coordinates."""
     payload: dict[str, Any] = {
         "origin": {"lat": origin.latitude, "lon": origin.longitude},
+        "showDirection": show_direction,
+        "vehicles": [
+            {
+                "mode": mode.value,
+                "route": vehicle.route,
+                "lat": vehicle.location.latitude,
+                "lon": vehicle.location.longitude,
+                "board": vehicle.board_num,
+                "speed": vehicle.velocity_kmh,
+                "heading": vehicle.heading_ru,
+                "bearing": vehicle.compass_bearing_deg,
+                "bearingSource": vehicle.bearing_source,
+                "bearingConfirmed": vehicle.bearing_confirmed,
+                "direction": (
+                    vehicle.match.direction.direction_label if vehicle.match else None
+                ),
+                "directionConfirmed": bool(
+                    vehicle.match and vehicle.match.direction_confirmed
+                ),
+                "nextStop": vehicle.next_stop,
+                "time": vehicle.atime_local,
+            }
+            for mode, vehicle in vehicles
+        ],
         "places": [
             {
                 "name": p.name,

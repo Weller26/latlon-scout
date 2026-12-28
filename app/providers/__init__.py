@@ -230,7 +230,7 @@ def build_routing_provider(
 def build_live_transit_provider(
     *, catalog: Path | None = None
 ) -> EttuRealtimeTransitProvider:
-    """Create the Yekaterinburg-only ETTU live tram and trolleybus provider."""
+    """Create the Yekaterinburg-only ETTU live transit provider."""
     return EttuRealtimeTransitProvider(
         catalog_path=catalog if catalog is not None else configured_sqlite_path()
     )

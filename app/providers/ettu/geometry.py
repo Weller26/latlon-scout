@@ -40,7 +40,7 @@ _TOKEN_RE = re.compile(r"[0-9a-zа-яё]+", re.IGNORECASE)
 
 def ettu_course_to_bearing(course_deg: float) -> float:
     """Convert ETTU map.ettu.ru course angle to compass bearing (0=N, 90=E)."""
-    return (course_deg - 90.0) % 360.0
+    return (course_deg + 90.0) % 360.0
 
 
 def ensure_in_yekaterinburg(location: Location) -> None:
@@ -49,7 +49,7 @@ def ensure_in_yekaterinburg(location: Location) -> None:
     if distance_m > _YEKATERINBURG_MAX_RADIUS_M:
         raise UnsupportedGeodataFilter(
             "Live transit tracking is available only for Yekaterinburg "
-            "(ETTU covers trams and trolleybuses within Yekaterinburg)."
+            "(ETTU covers buses, trams and trolleybuses within Yekaterinburg)."
         )
 
 
@@ -92,7 +92,7 @@ def angular_diff_deg(first: float, second: float) -> float:
 
 def bearing_to_compass_ru(bearing_deg: float) -> str:
     """Format a compass bearing as a Russian cardinal/intercardinal direction."""
-    idx = round((bearing_deg % 360.0) / 45.0) % 8
+    idx = int((bearing_deg + 22.5) // 45) % 8
     return _COMPASS_LABELS_RU[idx]
 
 
@@ -109,3 +109,14 @@ def significant_tokens(normalized_name: str) -> set[str]:
     tokens = set(normalized_name.split())
     filtered = {token for token in tokens if token not in _NOISE_STOP_TOKENS}
     return filtered or tokens
+
+
+def toward_center(location: Location, bearing: float | None) -> bool | None:
+    """Compare local motion to the city center, without inferring a destination."""
+    center = _YEKATERINBURG_CENTER
+    if bearing is None or straight_line_distance_m(location, center) < 300:
+        return None
+    diff = angular_diff_deg(bearing, compass_bearing_deg(location, center))
+    if 60 < diff < 120:
+        return None
+    return diff <= 60

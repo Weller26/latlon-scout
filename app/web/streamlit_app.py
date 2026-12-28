@@ -42,6 +42,10 @@ from app.web.service import (  # noqa: E402
     execute_web_query,
     sanitize_markdown_output,
 )
+from app.web.transit import (  # noqa: E402
+    render_transit_controls,
+    session_transit_provider,
+)
 
 _LOCATION_PRESETS: dict[str, tuple[float, float]] = {
     "Екатеринбург — Площадь 1905 года": (56.838011, 60.597474),
@@ -429,6 +433,7 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
                     requested_routing_provider=cfg["requested_routing_provider"],
                     two_gis_api_key=two_gis_key,
                     checkpointer=st.session_state.agent_memory,
+                    transit_provider=session_transit_provider(),
                     thread_id=st.session_state.thread_id,
                 )
             except Exception as exc:
@@ -492,22 +497,11 @@ def _render_workspace() -> None:
         latitude=float(st.session_state.lat),
         longitude=float(st.session_state.lon),
     )
-    latest_places, latest_route = _latest_map_artifacts(st.session_state.messages)
-    picked = render_interactive_map(
-        current_location,
-        latest_places,
-        latest_route,
-        key="interactive_map",
-    )
-    if picked is not None:
-        st.session_state.lat = picked.latitude
-        st.session_state.lon = picked.longitude
-        st.session_state.location_preset = "Свои координаты"
-        st.rerun()
-
+    map_slot = st.container()
     with st.container(horizontal=True, vertical_alignment="center"):
         if st.button("Поиск по адресу", icon=":material/search:"):
             _render_address_search()
+        vehicles = render_transit_controls()
         with st.popover("Примеры"):
             for preset in _QUICK_PROMPTS:
                 if st.button(preset, width="stretch"):
@@ -518,6 +512,22 @@ def _render_workspace() -> None:
             "красные — найденные места, зелёная — цель маршрута.",
             width="content",
         )
+
+    latest_places, latest_route = _latest_map_artifacts(st.session_state.messages)
+    with map_slot:
+        picked = render_interactive_map(
+            current_location,
+            latest_places,
+            latest_route,
+            vehicles=vehicles,
+            show_direction=st.session_state.get("show_transit_direction", True),
+            key="interactive_map",
+        )
+    if picked is not None:
+        st.session_state.lat = picked.latitude
+        st.session_state.lon = picked.longitude
+        st.session_state.location_preset = "Свои координаты"
+        st.rerun()
 
     cfg = _render_sidebar()
     history = st.container(key="history", height=400, border=False)
