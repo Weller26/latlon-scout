@@ -63,7 +63,7 @@ OBJECT_TAG_KINDS = {
 }
 PARK_GATE_VALUES = ("gate", "lift_gate", "swing_gate", "kissing_gate")
 OSM_OBJECT_KINDS = frozenset({
-    ObjectKind.ORGANIZATION, *OBJECT_TAG_KINDS.values(),
+    ObjectKind.ORGANIZATION, ObjectKind.BUILDING, *OBJECT_TAG_KINDS.values(),
 })
 _CATEGORY_TAGS = {
     PlaceCategory.PHARMACY: (
@@ -149,7 +149,14 @@ def object_kind(tags: dict[str, str]) -> ObjectKind | None:
     for (key, value), kind in OBJECT_TAG_KINDS.items():
         if tags.get(key) == value:
             return kind
-    return ObjectKind.ORGANIZATION if is_organization(tags) else None
+    if is_organization(tags):
+        return ObjectKind.ORGANIZATION
+    if tags.get("building") not in (None, "no") and (
+        tags.get("name") or tags.get("name:ru") or tags.get("addr:full")
+        or (tags.get("addr:housenumber") and tags.get("addr:street"))
+    ):
+        return ObjectKind.BUILDING
+    return None
 
 
 def transport_modes(tags: dict[str, str]) -> list[TransportMode]:

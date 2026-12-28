@@ -168,7 +168,7 @@ def import_osm(
             ),
             *(f"nwr/{key}" for key in EXCLUDED_ORGANIZATION_TAG_VALUES),
             *(f"nwr/{key}={value}" for key, value in OBJECT_TAG_KINDS),
-            "n/entrance", f"n/barrier={','.join(PARK_GATE_VALUES)}",
+            "wr/building", "n/entrance", f"n/barrier={','.join(PARK_GATE_VALUES)}",
             "-o", places_pbf,
         )
         _osmium("export", "-u", "type_id", places_pbf, "-o", places_geojson)

@@ -115,6 +115,13 @@ class RouteStep(BaseModel):
     location: Location | None = None
 
 
+class TransitAlternative(BaseModel):
+    summary: str
+    total_duration_s: int = Field(ge=0)
+    walking_distance_m: int = Field(ge=0)
+    steps: list[RouteStep]
+
+
 class Route(BaseModel):
     provider: str
     mode: RouteMode
@@ -125,6 +132,7 @@ class Route(BaseModel):
     total_duration_s: int = Field(ge=0)
     summary: str
     steps: list[RouteStep] = Field(default_factory=list)
+    alternatives: list[TransitAlternative] = Field(default_factory=list)
     geometry: list[Location] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     attribution: SourceAttribution | None = None

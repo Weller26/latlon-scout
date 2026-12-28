@@ -5,6 +5,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 from xml.etree import ElementTree
@@ -19,6 +20,7 @@ from app.geodata import (
     RouteOptions,
     RouteStep,
     RoutingProvider,
+    TransitAlternative,
     TransportMode,
     UnsupportedGeodataFilter,
     straight_line_distance_m,
@@ -108,6 +110,7 @@ _DWELL_PER_STOP_S = 20
 _MAX_ACCESS_WALK_M = 900
 _EXTENDED_ACCESS_WALK_M = 1800
 _MAX_TRANSFER_WALK_M = 250
+_MAX_ALTERNATIVES = 2
 _MODE_SPEED_MPS = {
     TransportMode.SUBWAY: 9.7,
     TransportMode.TRAIN: 12.5,
@@ -147,6 +150,11 @@ class _TransitRoute:
     mode: TransportMode
     stops: tuple[_RouteStop, ...]
     cumulative_dist_m: tuple[int, ...]
+    ref: str | None = None
+
+    @property
+    def line(self) -> tuple[TransportMode, str]:
+        return self.mode, self.ref or self.label
 
 
 @dataclass(frozen=True)
@@ -198,7 +206,7 @@ def _load_transit_graph(path: Path) -> _TransitGraph:
             "Could not read transit routes from the OSM SQLite catalog."
         ) from None
 
-    route_meta: dict[str, tuple[str, TransportMode]] = {}
+    route_meta: dict[str, tuple[str, TransportMode, str | None]] = {}
     for route_id, raw_tags in route_rows:
         tags = json.loads(raw_tags)
         raw_mode = tags.get("route")
@@ -209,7 +217,7 @@ def _load_transit_graph(path: Path) -> _TransitGraph:
         name = tags.get("name") or (
             f"{_MODE_LABEL_RU[mode]} {ref}" if ref else _MODE_LABEL_RU[mode]
         )
-        route_meta[route_id] = (name, mode)
+        route_meta[route_id] = (name, mode, ref)
 
     stops: dict[str, _TransitStop] = {}
     grouped_members: dict[str, list[tuple[str, str]]] = {}
@@ -234,12 +242,12 @@ def _load_transit_graph(path: Path) -> _TransitGraph:
     routes: list[_TransitRoute] = []
     routes_by_stop: dict[str, list[tuple[int, int]]] = {}
     for relation_id, members in grouped_members.items():
-        label, mode = route_meta[relation_id]
+        label, mode, ref = route_meta[relation_id]
         deduped = _dedupe_route_stops(members, stops)
         if len(deduped) < 2:
             continue
         cum_dist = [0]
-        for prev, curr in zip(deduped, deduped[1:]):
+        for prev, curr in pairwise(deduped):
             seg = straight_line_distance_m(
                 stops[prev.stop_id].location, stops[curr.stop_id].location
             )
@@ -247,7 +255,7 @@ def _load_transit_graph(path: Path) -> _TransitGraph:
         route_idx = len(routes)
         routes.append(
             _TransitRoute(
-                relation_id, label, mode, tuple(deduped), tuple(cum_dist)
+                relation_id, label, mode, tuple(deduped), tuple(cum_dist), ref
             )
         )
         for stop_idx, route_stop in enumerate(deduped):
@@ -349,17 +357,72 @@ class OsmTransitRoutingProvider:
                 "No public transit routes were found in the OSM SQLite catalog."
             )
 
-        plan = self._plan_transit(graph, origin, destination, _MAX_ACCESS_WALK_M)
-        if plan is None:
-            plan = self._plan_transit(
-                graph, origin, destination, _EXTENDED_ACCESS_WALK_M
-            )
-        if plan is None:
+        for radius in (_MAX_ACCESS_WALK_M, _EXTENDED_ACCESS_WALK_M):
+            plan = self._plan_transit(graph, origin, destination, radius)
+            if plan:
+                break
+        else:
             raise GeodataProviderError(
                 "Could not find an OSM public transit route between these points."
             )
 
-        return self._materialize_route(graph, origin, destination, options, plan)
+        route = self._materialize_route(graph, origin, destination, options, plan)
+        for legs in self._alternatives(graph, origin, destination, radius, plan):
+            other = self._materialize_route(
+                graph, origin, destination, options, legs, detailed_walk=False
+            )
+            route.alternatives.append(TransitAlternative(
+                summary=other.summary,
+                total_duration_s=other.total_duration_s,
+                walking_distance_m=sum(
+                    step.distance_m for step in other.steps if not step.route_name
+                ),
+                steps=other.steps,
+            ))
+        return route
+
+    def _alternatives(
+        self,
+        graph: _TransitGraph,
+        origin: Location,
+        destination: Location,
+        radius: int,
+        primary: list[_LegPlan],
+    ) -> Iterator[list[_LegPlan]]:
+        """Exclude one line at a time so trips can share a transfer leg."""
+        type Line = tuple[TransportMode, str]
+        type Lines = frozenset[Line]
+        excluded: Lines = frozenset()
+        tried: set[Lines] = set()
+        candidates: dict[tuple[Line, ...], tuple[list[_LegPlan], Lines]] = {}
+        plan = primary
+        seen = set()
+        for _ in range(_MAX_ALTERNATIVES):
+            lines = tuple(leg.route.line for leg in plan if leg.route)
+            seen.add(lines)
+            for line in lines:
+                blocked = excluded | {line}
+                if blocked in tried:
+                    continue
+                tried.add(blocked)
+                other = self._plan_transit(
+                    graph, origin, destination, radius, blocked
+                )
+                if not other:
+                    continue
+                key = tuple(leg.route.line for leg in other if leg.route)
+                if key not in seen:
+                    candidates.setdefault(key, (other, blocked))
+            if not candidates:
+                return
+            best = min(
+                candidates,
+                key=lambda key: (
+                    sum(leg.duration_s for leg in candidates[key][0]), len(key), key,
+                ),
+            )
+            plan, excluded = candidates.pop(best)
+            yield plan
 
     def _plan_transit(
         self,
@@ -367,6 +430,7 @@ class OsmTransitRoutingProvider:
         origin: Location,
         destination: Location,
         max_walk_m: int,
+        excluded: frozenset[tuple[TransportMode, str]] = frozenset(),
     ) -> list[_LegPlan] | None:
         start_stops = _nearby_stops(graph.stops, origin, max_walk_m)
         end_stops = _nearby_stops(graph.stops, destination, max_walk_m)
@@ -389,10 +453,10 @@ class OsmTransitRoutingProvider:
         for _round in range(3):
             improved: set[str] = set()
             seen_routes: dict[int, int] = {}
-            for stop_id in frontier:
+            for stop_id in sorted(frontier):
                 for route_idx, stop_idx in graph.routes_by_stop.get(stop_id, ()):
                     route = graph.routes[route_idx]
-                    if not route.stops[stop_idx].can_board:
+                    if route.line in excluded or not route.stops[stop_idx].can_board:
                         continue
                     prev_idx = seen_routes.get(route_idx)
                     if prev_idx is None or (
@@ -434,7 +498,7 @@ class OsmTransitRoutingProvider:
                         improved.add(r_stop.stop_id)
 
             transfer_improved: set[str] = set()
-            for stop_id in improved:
+            for stop_id in sorted(improved):
                 arrival = best_time[stop_id]
                 for next_id, dist_m in graph.transfers.get(stop_id, ()):
                     walk_s = _estimate_walk_s(dist_m) + _TRANSFER_PENALTY_S
@@ -451,7 +515,7 @@ class OsmTransitRoutingProvider:
 
         best_end: tuple[int, str, int] | None = None
         for stop_id, dist_m in end_stops:
-            if stop_id not in best_time:
+            if stop_id not in best_time or parent[stop_id][0] is None:
                 continue
             total = best_time[stop_id] + _estimate_walk_s(dist_m)
             if best_end is None or total < best_end[0]:
@@ -485,6 +549,8 @@ class OsmTransitRoutingProvider:
         destination: Location,
         options: RouteOptions,
         legs: list[_LegPlan],
+        *,
+        detailed_walk: bool = True,
     ) -> Route:
         steps: list[RouteStep] = []
         geometry: list[Location] = [origin]
@@ -505,11 +571,16 @@ class OsmTransitRoutingProvider:
                     if leg.to_stop
                     else "пункта назначения"
                 )
-                walk_route = self._try_walk_leg(start_loc, end_loc)
+                walk_route = (
+                    self._try_walk_leg(start_loc, end_loc) if detailed_walk else None
+                )
                 if walk_route is not None:
                     total_distance_m += walk_route.total_distance_m
                     total_duration_s += walk_route.total_duration_s
                     geometry.extend(walk_route.geometry)
+                    if walk_route.steps:
+                        steps.extend(walk_route.steps)
+                        continue
                     steps.append(
                         RouteStep(
                             instruction=f"Дойдите пешком до {target_label}.",
@@ -568,10 +639,11 @@ class OsmTransitRoutingProvider:
             summary = "Пеший маршрут"
         else:
             summary = " → ".join(ride_labels)
-        warnings = [
+        warnings = [(
             "Маршрут общественного транспорта построен по топологии маршрутов "
-            "OpenStreetMap; время в пути оценочное (без расписания и пробок)."
-        ]
+            "OpenStreetMap. Линия между остановками условная, время в пути "
+            "оценочное (без расписания и пробок)."
+        )]
         direct_walk_s = _estimate_walk_s(
             straight_line_distance_m(origin, destination)
         )

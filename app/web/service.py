@@ -132,6 +132,7 @@ class RouteSummary:
     total_duration_text: str
     summary: str
     destination: tuple[float, float]
+    geometry: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -256,7 +257,7 @@ def extract_map_artifacts(
                 dedup_key = (place.id, place.latitude, place.longitude)
                 places_by_key.setdefault(dedup_key, place)
 
-        parsed_route = _parse_route(payload)
+        parsed_route = _parse_route(payload, message.artifact)
         if parsed_route is not None:
             route_summary = parsed_route
 
@@ -302,13 +303,28 @@ def _parse_place(item: Any, *, source: str | None) -> MapPlace | None:
     )
 
 
-def _parse_route(payload: dict[str, Any]) -> RouteSummary | None:
+def _parse_geometry(raw: Any) -> tuple[tuple[float, float], ...]:
+    if not isinstance(raw, (list, tuple)) or len(raw) < 2:
+        return ()
+    points = []
+    for pair in raw:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            return ()
+        lat, lon = map(_optional_float, pair)
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return ()
+        points.append((lat, lon))
+    return tuple(points)
+
+
+def _parse_route(payload: dict[str, Any], artifact: Any = None) -> RouteSummary | None:
     dest = payload.get("destination")
     if not isinstance(dest, dict):
         return None
     dest_lat = _optional_float(dest.get("latitude"))
     dest_lon = _optional_float(dest.get("longitude"))
-    if dest_lat is None or dest_lon is None:
+    if (dest_lat is None or dest_lon is None
+            or not (-90 <= dest_lat <= 90 and -180 <= dest_lon <= 180)):
         return None
 
     summary = _optional_str(payload.get("summary"))
@@ -325,6 +341,9 @@ def _parse_route(payload: dict[str, Any]) -> RouteSummary | None:
         total_duration_text=duration_text,
         summary=summary,
         destination=(dest_lat, dest_lon),
+        geometry=_parse_geometry(
+            (artifact if isinstance(artifact, dict) else payload).get("geometry")
+        ),
     )
 
 

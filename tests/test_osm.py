@@ -26,7 +26,7 @@ def test_validate_osm_kind_accepts_supported_and_none() -> None:
 
 def test_validate_osm_kind_rejects_unsupported() -> None:
     with pytest.raises(UnsupportedGeodataFilter):
-        validate_osm_kind(ObjectKind.BUILDING, source_name="test")
+        validate_osm_kind(ObjectKind.STREET, source_name="test")
 
 
 @pytest.mark.parametrize(

@@ -184,9 +184,23 @@ function updateMapContent(L, state, data) {
         state.overlayLayer.clearLayers();
         const bounds = L.latLngBounds([origin]);
 
+        const path = data.route?.geometry;
+        if (path?.length > 1) {
+            const options = {
+                interactive: false,
+                dashArray: data.route.schematic ? "10 6" : null,
+            };
+            L.polyline(path, { ...options, color: "#fff", weight: 8 })
+                .addTo(state.overlayLayer);
+            const line = L.polyline(path, { ...options, color: "#1d4ed8", weight: 5 })
+                .addTo(state.overlayLayer);
+            bounds.extend(line.getBounds());
+            state.originMarker.bringToFront();
+        }
+
         for (const place of data.places || []) {
             const pos = [place.lat, place.lon];
-            bounds.extend(pos);
+            if (!path?.length) bounds.extend(pos);
             const lines = [];
             if (place.address) lines.push(place.address);
             if (typeof place.distance_m === "number") {
@@ -210,6 +224,8 @@ function updateMapContent(L, state, data) {
             bounds.extend(dest);
             const lines = [];
             if (data.route.summary) lines.push(data.route.summary);
+            if (data.route.schematic) lines.push("Схема проезда по остановкам");
+            if (!path?.length) lines.push("Нет данных о линии маршрута");
             if (data.route.distance && data.route.duration) {
                 lines.push(`${data.route.distance}, ~${data.route.duration}`);
             }

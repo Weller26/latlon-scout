@@ -175,8 +175,6 @@ class TwoGISRoutingProvider:
             )
 
         _extend_geometry(geometry, _parse_wkt_field(route_data.get("end_pedestrian_path")))
-        if not geometry:
-            geometry = [origin, destination]
 
         total_distance_m = max(
             0, round(float(route_data.get("total_distance") or 0))
@@ -304,9 +302,6 @@ class TwoGISRoutingProvider:
                     location=step_loc,
                 )
             )
-
-        if not geometry:
-            geometry = [origin, destination]
 
         summary = " → ".join(ride_labels) or "Общественный транспорт (2ГИС)"
         return Route(

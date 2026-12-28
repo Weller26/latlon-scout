@@ -6,6 +6,7 @@
 - Make minimal changes necessary to complete the task.
 - Do not refactor unrelated code.
 - Respond to the user in Russian.
+- For all source-code modifications, always use `apply_patch`. Do not modify source files using shell-based write operations (`sed`, `perl`, `echo >`, `cat >`, `tee`, or python scripts).
 
 ## Project rules
 - Avoid making too many requests to the 2GIS API, as there are limits; request confirmation for each individual call.

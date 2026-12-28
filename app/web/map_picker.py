@@ -120,6 +120,8 @@ def render_interactive_map(
                 "summary": route.summary,
                 "distance": route.total_distance_text,
                 "duration": route.total_duration_text,
+                "geometry": route.geometry,
+                "schematic": route.provider == "osm_transit",
             }
             if route is not None
             else None

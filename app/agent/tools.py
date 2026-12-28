@@ -1,7 +1,9 @@
-from typing import Literal
+import json
 
 from langchain.tools import BaseTool, ToolRuntime, tool
+from langchain_core.messages import ToolMessage
 
+from app.agent.routes import prefer_faster_transit, route_landmarks
 from app.geodata import (
     DEFAULT_LIMIT,
     DEFAULT_RADIUS_M,
@@ -24,6 +26,7 @@ from app.geodata import (
     format_distance,
     format_duration,
 )
+from app.providers import is_osm_provider
 from app.providers.ettu import (
     EttuRealtimeTransitProvider,
     LiveTransitMode,
@@ -132,6 +135,7 @@ def build_collect_objects_tool(
 def build_route_tool(
     provider: RoutingProvider,
     provider_name: str,
+    catalog: ObjectInventoryProvider | None = None,
 ) -> BaseTool:
     """Create the route building tool with a routing provider."""
 
@@ -140,20 +144,22 @@ def build_route_tool(
         runtime: ToolRuntime[Location],
         destination_lat: float,
         destination_lon: float,
-        mode: RouteMode = RouteMode.WALKING,
+        mode: RouteMode | None = None,
         destination_name: str | None = None,
-    ) -> dict:
+    ) -> dict | ToolMessage:
         """Build a route from the user's location to a destination point.
 
         Use this tool when the user asks how to get to a place, asks to build
         a route, or asks for road distance or travel time. If the destination
         coordinates are not given in the question, locate the target place
-        first via find_nearby or collect_nearby_objects.
+        first via find_nearby or collect_nearby_objects. For transit options
+        use public_transit once. OSM returns up to three distinct itineraries.
 
         Args:
             destination_lat: Destination latitude from -90 to 90.
             destination_lon: Destination longitude from -180 to 180.
-            mode: Travel mode (walking, driving, cycling, public_transit).
+            mode: Explicit walking, driving, cycling or public_transit.
+                Omit for automatic walking and transit selection.
             destination_name: Optional human-readable name of the destination.
         """
         if runtime.context is None:
@@ -162,14 +168,21 @@ def build_route_tool(
             destination = Location(
                 latitude=destination_lat, longitude=destination_lon
             )
+            default_mode = (
+                RouteMode.PUBLIC_TRANSIT
+                if provider_name == "osm_transit" else RouteMode.WALKING
+            )
             options = RouteOptions(
-                mode=mode, destination_name=destination_name
+                mode=mode or default_mode, destination_name=destination_name
             )
             route = provider.build_route(runtime.context, destination, options)
+            if mode is None and is_osm_provider(provider_name):
+                route = prefer_faster_transit(provider, route)
         except (GeodataProviderError, ValueError) as exc:
             return _tool_error(provider_name, exc)
 
-        return {
+        landmarks = route_landmarks(route, catalog)
+        payload = {
             "provider": route.provider,
             "mode": route.mode.value,
             "origin": route.origin.model_dump(mode="json"),
@@ -194,6 +207,7 @@ def build_route_tool(
                     "from_stop": step.from_stop,
                     "to_stop": step.to_stop,
                     "stop_count": step.stop_count,
+                    "landmarks": landmarks.get(idx, []),
                 }
                 for idx, step in enumerate(route.steps, start=1)
             ],
@@ -202,6 +216,37 @@ def build_route_tool(
                 route.attribution or getattr(provider, "attribution", None)
             ),
         }
+
+        if route.alternatives:
+            payload["alternatives"] = [
+                {
+                    "summary": option.summary,
+                    "total_duration_text": format_duration(option.total_duration_s),
+                    "walking_distance_m": option.walking_distance_m,
+                    "transfers": sum(bool(s.route_name) for s in option.steps) - 1,
+                    "steps": [
+                        step.model_dump(
+                            mode="json", exclude_none=True,
+                            include={
+                                "transport_mode", "route_name", "from_stop",
+                                "to_stop", "stop_count", "distance_m",
+                            },
+                        )
+                        for step in option.steps
+                    ],
+                }
+                for option in route.alternatives
+            ]
+        geometry = [[p.latitude, p.longitude] for p in route.geometry]
+        call_id = getattr(runtime, "tool_call_id", None)
+        if not call_id:
+            return {**payload, "geometry": geometry}
+        return ToolMessage(
+            content=json.dumps(payload, ensure_ascii=False),
+            tool_call_id=call_id,
+            name="build_route",
+            artifact={"geometry": geometry},
+        )
 
     return build_route
 
@@ -331,6 +376,9 @@ def build_tools(
             build_route_tool(
                 routing_provider,
                 routing_provider_name or provider_name,
+                catalog=(
+                    provider if isinstance(provider, ObjectInventoryProvider) else None
+                ),
             )
         )
     if live_transit_provider is not None:

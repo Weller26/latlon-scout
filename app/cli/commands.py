@@ -237,6 +237,12 @@ def _format_route_text(route: Route) -> str:
                 meta_parts.append(format_duration(step.duration_s))
             meta = f" ({', '.join(meta_parts)})" if meta_parts else ""
             lines.append(f"{index}. {step.instruction}{meta}")
+    for option in route.alternatives:
+        lines.append(
+            f"Другой вариант (~{format_duration(option.total_duration_s)}, "
+            f"пешком ~{format_distance(option.walking_distance_m)})"
+        )
+        lines.extend(step.instruction for step in option.steps if step.route_name)
     if route.attribution is not None:
         lines.append("")
         lines.append(f"Данные: {route.attribution.text} ({route.attribution.url})")
