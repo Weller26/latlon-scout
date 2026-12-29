@@ -3,9 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import uuid
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from functools import partial
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -305,7 +303,7 @@ def _render_sidebar() -> dict[str, Any]:
 
         st.divider()
         st.subheader("Геоданные")
-        busy = "two_gis_task" in st.session_state
+        busy = "agent_task" in st.session_state
         requested_provider = st.selectbox(
             "Поиск мест и маршруты",
             options=tuple(DATA_SOURCE_LABELS),
@@ -427,32 +425,29 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
     with st.chat_message("user"):
         st.markdown(sanitize_markdown_output(prompt))
 
-    query = partial(
+    # Keep the running query across Streamlit reruns triggered by map controls.
+    confirmation = TwoGISConfirmation() if uses_two_gis else None
+    executor = ThreadPoolExecutor(max_workers=1)
+    task = executor.submit(
         execute_web_query,
         prompt,
         cfg["location"],
         resolved_model,
         requested_provider=cfg["requested_provider"],
+        confirm_two_gis=confirmation,
         two_gis_api_key=two_gis_key,
         checkpointer=st.session_state.agent_memory,
         transit_provider=None if uses_two_gis else session_transit_provider(),
         thread_id=st.session_state.thread_id,
     )
-    if uses_two_gis:
-        confirmation = TwoGISConfirmation()
-        executor = ThreadPoolExecutor(max_workers=1)
-        task = executor.submit(query, confirm_two_gis=confirmation)
-        executor.shutdown(wait=False)
-        st.session_state.two_gis_task = (task, confirmation, resolved_model.model)
-    else:
-        with st.spinner("Ищу места и строю ответ..."):
-            _save_answer(query, resolved_model.model)
+    executor.shutdown(wait=False)
+    st.session_state.agent_task = (task, confirmation, resolved_model.model)
     return True
 
 
-def _save_answer(get_result: Callable[[], WebAgentResult], model: str) -> None:
+def _save_answer(task: Future[WebAgentResult], model: str) -> None:
     try:
-        result = get_result()
+        result = task.result()
     except Exception as exc:
         st.session_state.messages.append(
             {"role": "assistant", "content": f"Ошибка: {_format_error(exc)}"}
@@ -471,13 +466,13 @@ def _save_answer(get_result: Callable[[], WebAgentResult], model: str) -> None:
 
 
 @st.fragment(run_every=0.5)
-def _poll_two_gis() -> None:
-    task, confirmation, model = st.session_state.two_gis_task
+def _poll_agent() -> None:
+    task, confirmation, model = st.session_state.agent_task
     if task.done():
-        del st.session_state.two_gis_task
-        _save_answer(task.result, model)
+        _save_answer(task, model)
+        del st.session_state.agent_task
         st.rerun()
-    pending = confirmation.pending
+    pending = confirmation.pending if confirmation is not None else None
     if pending is None or pending[1].done():
         st.caption("Готовлю ответ…")
         return
@@ -539,7 +534,7 @@ def _render_workspace() -> None:
         with st.popover("Примеры"):
             for preset in _QUICK_PROMPTS:
                 if st.button(
-                    preset, width="stretch", disabled="two_gis_task" in st.session_state
+                    preset, width="stretch", disabled="agent_task" in st.session_state
                 ):
                     st.session_state.pending_prompt = preset
         st.caption(
@@ -572,8 +567,8 @@ def _render_workspace() -> None:
     with history:
         _render_history()
 
-    if "two_gis_task" in st.session_state:
-        _poll_two_gis()
+    if "agent_task" in st.session_state:
+        _poll_agent()
         return
     typed_prompt = st.chat_input("Спросите про места или маршрут рядом с точкой...")
     prompt = typed_prompt or st.session_state.pop("pending_prompt", None)
