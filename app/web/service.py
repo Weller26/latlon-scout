@@ -4,7 +4,9 @@ import json
 import logging
 import os
 import re
+import uuid
 from collections.abc import Sequence
+from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from threading import Lock
 from typing import TYPE_CHECKING, Any
@@ -14,6 +16,7 @@ from langchain_core.messages import ToolMessage
 from app.agent.answers import PlaceAnswer
 from app.agent.runner import invoke_agent, langfuse_trace
 from app.geodata import Location
+from app.providers import Confirmation
 from app.web.access import ResolvedModelConfig, build_chat_model
 
 if TYPE_CHECKING:
@@ -69,6 +72,31 @@ def max_two_gis_calls_per_turn() -> int:
     except ValueError:
         return DEFAULT_MAX_TWO_GIS_CALLS_PER_TURN
     return max(1, min(value, _MAX_ALLOWED_TWO_GIS_CALLS_PER_TURN))
+
+
+class TwoGISConfirmation:
+    """Serialize parallel tool calls and wait for a fresh decision per request."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._limit = _TwoGISCallLimiter(max_two_gis_calls_per_turn())
+        self._declined = False
+        self.pending: tuple[str, Future[bool]] | None = None
+
+    def __call__(self) -> bool:
+        with self._lock:
+            if self._declined or not self._limit():
+                return False
+            decision = Future[bool]()
+            self.pending = (uuid.uuid4().hex, decision)
+            try:
+                approved = decision.result(timeout=120)
+            except TimeoutError:
+                approved = False
+            finally:
+                self.pending = None
+            self._declined = not approved
+            return approved
 
 
 def _is_unsafe_scheme(raw_url: str) -> bool:
@@ -156,7 +184,7 @@ def execute_web_query(
     model_config: ResolvedModelConfig,
     *,
     requested_provider: str | None = None,
-    requested_routing_provider: str | None = None,
+    confirm_two_gis: Confirmation | None = None,
     two_gis_api_key: str | None = None,
     structured_output: bool = False,
     checkpointer: Checkpointer | None = None,
@@ -168,11 +196,6 @@ def execute_web_query(
 
     model = build_chat_model(model_config)
     normalized_two_gis_key = (two_gis_api_key or "").strip() or None
-    confirmation = (
-        _TwoGISCallLimiter(max_two_gis_calls_per_turn())
-        if normalized_two_gis_key
-        else None
-    )
 
     try:
         with langfuse_trace("latlon-scout-web") as (trace, config):
@@ -188,10 +211,9 @@ def execute_web_query(
                 question,
                 location,
                 requested_provider=requested_provider,
-                confirm_two_gis=confirmation,
+                confirm_two_gis=confirm_two_gis,
                 structured_output=structured_output,
                 config=config,
-                requested_routing_provider=requested_routing_provider,
                 checkpointer=checkpointer,
                 thread_id=thread_id,
                 transit_provider=transit_provider,

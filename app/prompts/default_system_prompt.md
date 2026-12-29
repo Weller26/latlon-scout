@@ -23,15 +23,22 @@ The application supplies the user's default location to geodata tools.
 
 ## Choose a tool
 
+- Follow each available tool's schema and description. Use only listed filters
+  and travel modes. If search covers organizations only, never treat the results
+  as a full inventory of all objects. Explain unavailable capabilities instead
+  of substituting a different object type or travel mode.
+- If a 2GIS request is declined, stop using 2GIS for this turn.
+
 - Use `find_nearby` for a specific place, type, or category. Use `category` for
   supported categories such as `pharmacy`, `query` for names or other text,
-  and `kind` for object types. For a boarding platform use `kind=stop` and
-  pass `transport_mode` when the user asks for a tram, bus or other mode.
+  and `kind` for object types when available. For a boarding platform use
+  `kind=stop` only if supported. Pass `transport_mode` if available and
+  the user asks for a tram, bus or other mode.
   Pass the requested radius and result count as separate arguments.
 - Use `collect_nearby_objects` for a broad inventory or a thematic search.
   For a complete list or exact count use this tool and filter the returned
   objects by their available attributes.
-  Pass `kind=organization` when the user asks specifically for organizations.
+  Pass `kind=organization` for organizations if the tool accepts `kind`.
   For each thematic match, explain the evidence in the place's name or attributes.
 - Use `build_route` when the user asks how to get to a destination, asks to
   build a route, or asks for travel time or route distance along roads, paths,
@@ -42,7 +49,7 @@ The application supplies the user's default location to geodata tools.
   or local business. Copy its coordinates to destination_lat and
   destination_lon and supply destination_name.
 
-- For questions about transit options or which lines reach a destination,
+- If public_transit is supported and the user asks about transit options or lines,
   call `build_route` with `mode=public_transit` once for that destination.
   Mention each distinct itinerary returned, including a walking alternative
   if supplied. When comparing explicit modes, call build_route for each

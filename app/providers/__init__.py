@@ -1,6 +1,5 @@
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 
 from app.geodata import (
@@ -25,13 +24,6 @@ from app.providers.two_gis_routing import TwoGISRoutingProvider
 from app.providers.valhalla import ValhallaRoutingProvider
 
 type Confirmation = Callable[[], bool]
-type ProviderFactory = Callable[[Path | None, Confirmation | None], GeodataProvider]
-
-
-@dataclass(frozen=True)
-class _ProviderSpec:
-    create: ProviderFactory
-    family: str = "osm"
 
 
 def _geojson_provider() -> GeoJsonObjectsProvider:
@@ -41,19 +33,17 @@ def _geojson_provider() -> GeoJsonObjectsProvider:
     return GeoJsonObjectsProvider(Path(path))
 
 
-_PROVIDERS = {
-    "osm_sqlite": _ProviderSpec(lambda catalog, _: SqliteObjectsProvider(
+_OSM_PROVIDERS: dict[str, Callable[[Path | None], GeodataProvider]] = {
+    "osm_sqlite": lambda catalog: SqliteObjectsProvider(
         catalog if catalog is not None else configured_sqlite_path()
-    )),
-    "osm_geojson": _ProviderSpec(lambda _catalog, _confirm: _geojson_provider()),
-    "overpass": _ProviderSpec(lambda _catalog, _confirm: OverpassObjectsProvider(
+    ),
+    "osm_geojson": lambda _: _geojson_provider(),
+    "overpass": lambda _: OverpassObjectsProvider(
         os.getenv("OVERPASS_URL") or DEFAULT_OVERPASS_URL
-    )),
-    "2gis": _ProviderSpec(lambda _, confirm: TwoGISPlacesProvider(
-        os.getenv("2GIS_API_KEY", ""), confirm_request=confirm
-    ), family="2gis"),
+    ),
 }
-PROVIDER_CHOICES = ("osm", *_PROVIDERS)
+OSM_PROVIDER_CHOICES = ("osm", *_OSM_PROVIDERS)
+PROVIDER_CHOICES = (*OSM_PROVIDER_CHOICES, "2gis")
 DATA_SOURCE_LABELS: dict[str, str] = {
     "osm": "OpenStreetMap",
     "2gis": "2GIS",
@@ -68,8 +58,7 @@ _OSM_DATA_PROVIDER_ALIASES: dict[str, str] = {
 
 
 def is_osm_provider(name: str) -> bool:
-    spec = _PROVIDERS.get(name)
-    return name == "osm" or (spec is not None and spec.family == "osm")
+    return name in OSM_PROVIDER_CHOICES
 
 
 def format_provider_label(name: str | None) -> str:
@@ -123,10 +112,10 @@ def build_provider(
             else os.getenv("2GIS_API_KEY", "")
         )
         return TwoGISPlacesProvider(api_key, confirm_request=confirm_two_gis)
-    spec = _PROVIDERS.get(resolved)
-    if spec is None:
+    create = _OSM_PROVIDERS.get(resolved)
+    if create is None:
         raise ValueError(f"Unsupported data provider: {name}.")
-    return spec.create(catalog, confirm_two_gis)
+    return create(catalog)
 
 
 class OsmRoutingProvider:
@@ -150,11 +139,15 @@ class OsmRoutingProvider:
         )
         self._default_engine = raw_engine.strip().lower() or "valhalla"
 
+    @property
+    def supports_transit(self) -> bool:
+        return self._catalog.is_file()
+
     def build_route(
         self, origin: Location, destination: Location, options: RouteOptions
     ) -> Route:
         if options.mode == RouteMode.PUBLIC_TRANSIT:
-            if not self._catalog.is_file():
+            if not self.supports_transit:
                 raise UnsupportedGeodataFilter(
                     "OSM public transit routing requires a local OSM SQLite catalog."
                 )

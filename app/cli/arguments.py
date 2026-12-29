@@ -16,7 +16,11 @@ from app.geodata import (
     RouteMode,
     TransportMode,
 )
-from app.providers import PROVIDER_CHOICES, ROUTING_PROVIDER_CHOICES
+from app.providers import (
+    OSM_PROVIDER_CHOICES,
+    PROVIDER_CHOICES,
+    ROUTING_PROVIDER_CHOICES,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -57,7 +61,9 @@ def parse_args() -> argparse.Namespace:
 
     for command in (search, collect, ask, chat):
         command.add_argument(
-            "--provider", choices=PROVIDER_CHOICES, help="Choose the data source"
+            "--provider",
+            choices=OSM_PROVIDER_CHOICES if command is collect else PROVIDER_CHOICES,
+            help="Choose the data source",
         )
 
     route.add_argument(

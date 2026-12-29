@@ -1,5 +1,6 @@
 import json
 from functools import lru_cache
+from typing import Literal
 
 from langchain.tools import BaseTool, ToolRuntime, tool
 from langchain_core.messages import ToolMessage
@@ -29,14 +30,14 @@ from app.geodata import (
     format_distance,
     format_duration,
 )
-from app.providers import is_osm_provider
+from app.providers import OsmRoutingProvider, is_osm_provider
 from app.providers.ettu import (
     EttuRealtimeTransitProvider,
     LiveTransitMode,
     RealtimeVehicle,
 )
 from app.providers.geocoding import search_nominatim
-from app.providers.osm import OSM_ATTRIBUTION
+from app.providers.osm import OSM_ATTRIBUTION, OSM_OBJECT_KINDS
 
 
 def build_geocode_address_tool(base_url: str) -> BaseTool:
@@ -80,11 +81,15 @@ def build_find_nearby_tool(
 ) -> BaseTool:
     """Create the nearby search tool with a place search provider."""
 
-    @tool(parse_docstring=True)
+    kind_type = (
+        Literal[*sorted(OSM_OBJECT_KINDS)] if is_osm_provider(provider_name)
+        else ObjectKind
+    )
+
     def find_nearby(
         runtime: ToolRuntime[Location],
         query: SearchQuery | None = None,
-        kind: ObjectKind | None = None,
+        kind: kind_type | None = None,
         category: PlaceCategory | None = None,
         transport_mode: TransportMode | None = None,
         radius_m: RadiusMeters = DEFAULT_RADIUS_M,
@@ -132,18 +137,36 @@ def build_find_nearby_tool(
             ),
         }
 
-    return find_nearby
+    if provider_name == "overpass":
+        @tool("find_nearby")
+        def find_organizations(
+            runtime: ToolRuntime[Location],
+            query: SearchQuery | None = None,
+            category: PlaceCategory | None = None,
+            radius_m: RadiusMeters = DEFAULT_RADIUS_M,
+            limit: ResultLimit = DEFAULT_LIMIT,
+            origin: Location | None = None,
+        ) -> dict:
+            """Find nearby organizations only. Stops, parks and buildings are unavailable."""
+            return find_nearby(
+                runtime, query=query, category=category, kind=ObjectKind.ORGANIZATION,
+                radius_m=radius_m, limit=limit, origin=origin,
+            )
+
+        return find_organizations
+    return tool(parse_docstring=True)(find_nearby)
 
 
 def build_collect_objects_tool(
     provider: ObjectInventoryProvider,
     provider_name: str,
 ) -> BaseTool:
-    @tool(parse_docstring=True)
+    kind_type = Literal[*sorted(OSM_OBJECT_KINDS)]
+
     def collect_nearby_objects(
         runtime: ToolRuntime[Location],
         radius_m: RadiusMeters = DEFAULT_RADIUS_M,
-        kind: ObjectKind | None = None,
+        kind: kind_type | None = None,
         origin: Location | None = None,
     ) -> dict:
         """Collect nearby objects and their available attributes.
@@ -175,7 +198,20 @@ def build_collect_objects_tool(
             ],
         }
 
-    return collect_nearby_objects
+    if provider_name == "overpass":
+        @tool("collect_nearby_objects")
+        def collect_organizations(
+            runtime: ToolRuntime[Location],
+            radius_m: RadiusMeters = DEFAULT_RADIUS_M,
+            origin: Location | None = None,
+        ) -> dict:
+            """Collect only organizations and their tags, never all object types."""
+            return collect_nearby_objects(
+                runtime, radius_m, kind=ObjectKind.ORGANIZATION, origin=origin,
+            )
+
+        return collect_organizations
+    return tool(parse_docstring=True)(collect_nearby_objects)
 
 
 def build_route_tool(
@@ -185,12 +221,21 @@ def build_route_tool(
 ) -> BaseTool:
     """Create the route building tool with a routing provider."""
 
+    road_only = provider_name in {"osrm", "valhalla"} or (
+        isinstance(provider, OsmRoutingProvider) and not provider.supports_transit
+    )
+    mode_type = RouteMode
+    if road_only:
+        mode_type = Literal[RouteMode.WALKING, RouteMode.DRIVING, RouteMode.CYCLING]
+    elif provider_name == "osm_transit":
+        mode_type = Literal[RouteMode.PUBLIC_TRANSIT]
+
     @tool(parse_docstring=True)
     def build_route(
         runtime: ToolRuntime[Location],
         destination_lat: float,
         destination_lon: float,
-        mode: RouteMode | None = None,
+        mode: mode_type | None = None,
         destination_name: str | None = None,
         origin: Location | None = None,
         origin_name: str | None = None,
@@ -200,14 +245,12 @@ def build_route_tool(
         Use this tool when the user asks how to get to a place, asks to build
         a route, or asks for road distance or travel time. If the destination
         coordinates are not given in the question, locate the target place
-        first via geocode_address or a nearby search. For transit options
-        use public_transit once. OSM returns up to three distinct itineraries.
+        first via geocode_address or a nearby search.
 
         Args:
             destination_lat: Destination latitude from -90 to 90.
             destination_lon: Destination longitude from -180 to 180.
-            mode: Explicit walking, driving, cycling or public_transit.
-                Omit for automatic walking and transit selection.
+            mode: Requested travel mode. Omit for automatic selection.
             destination_name: Optional human-readable name of the destination.
             origin: Optional departure point instead of the user's location.
             origin_name: Known name or address of the specified departure point.
@@ -228,7 +271,7 @@ def build_route_tool(
             )
             route = provider.build_route(origin, destination, options)
             walk = None
-            if mode is None and is_osm_provider(provider_name):
+            if mode is None and not road_only and is_osm_provider(provider_name):
                 preferred = prefer_faster_transit(provider, route)
                 if preferred is not route and route.mode == RouteMode.WALKING:
                     walk = route

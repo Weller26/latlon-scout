@@ -3,6 +3,7 @@ import sys
 import uuid
 from argparse import Namespace
 from collections.abc import Sequence
+from threading import Lock
 
 from app.agent.runner import run_agent
 from app.geodata import (
@@ -27,6 +28,7 @@ from app.providers import (
 from app.providers.ettu import TransitArrivalsResult
 from app.providers.ettu.models import MODE_LABEL_RU
 
+_CONFIRMATION_LOCK = Lock()
 _MODE_NAMES_RU = {
     RouteMode.WALKING: "Пешком",
     RouteMode.DRIVING: "На автомобиле",
@@ -252,9 +254,10 @@ def _format_route_text(route: Route) -> str:
 def _confirm_two_gis() -> bool:
     if not sys.stdin.isatty():
         return False
-    sys.stderr.write("Send this request to 2GIS? [y/N] ")
-    sys.stderr.flush()
-    return sys.stdin.readline().strip().casefold() in {"y", "yes", "д", "да"}
+    with _CONFIRMATION_LOCK:
+        sys.stderr.write("Send this request to 2GIS? [y/N] ")
+        sys.stderr.flush()
+        return sys.stdin.readline().strip().casefold() in {"y", "yes", "д", "да"}
 
 
 def _location(args: Namespace) -> Location:

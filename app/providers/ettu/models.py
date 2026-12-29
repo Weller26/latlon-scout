@@ -82,7 +82,6 @@ class EttuVehiclePayload(BaseModel):
     COURSE: float | None = None
     VELOCITY: float = 0.0
     ON_ROUTE: str = "0"
-    LAYER: str = ""
     BOARD_ID: str = ""
     BOARD_NUM: str = ""
     DEPOT: str = ""

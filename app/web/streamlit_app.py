@@ -3,6 +3,9 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +41,7 @@ from app.web.map_picker import render_interactive_map  # noqa: E402
 from app.web.service import (  # noqa: E402
     MapPlace,
     RouteSummary,
+    TwoGISConfirmation,
     WebAgentResult,
     execute_web_query,
     sanitize_markdown_output,
@@ -300,26 +304,17 @@ def _render_sidebar() -> dict[str, Any]:
             )
 
         st.divider()
-        st.subheader("Источники геоданных")
-        source_options = tuple(DATA_SOURCE_LABELS.keys())
+        st.subheader("Геоданные")
+        busy = "two_gis_task" in st.session_state
         requested_provider = st.selectbox(
-            "Поиск мест",
-            options=source_options,
+            "Поиск мест и маршруты",
+            options=tuple(DATA_SOURCE_LABELS),
             format_func=lambda key: DATA_SOURCE_LABELS[key],
+            disabled=busy,
         )
 
-        routing_options = ("auto", *source_options)
-        selected_routing = st.selectbox(
-            "Маршруты",
-            options=routing_options,
-            format_func=lambda key: (
-                "Авто" if key == "auto" else DATA_SOURCE_LABELS[key]
-            ),
-        )
-
-        uses_two_gis = requested_provider == "2gis" or selected_routing == "2gis"
         two_gis_api_key = ""
-        if uses_two_gis:
+        if requested_provider == "2gis":
             two_gis_api_key = st.text_input(
                 "API-ключ 2GIS",
                 type="password",
@@ -331,7 +326,7 @@ def _render_sidebar() -> dict[str, Any]:
                 "Ключ не сохраняется в cookies и хранится только в памяти сессии."
             )
 
-        if st.button("Очистить чат", width="stretch"):
+        if st.button("Очистить чат", width="stretch", disabled=busy):
             st.session_state.messages = []
             st.session_state.agent_memory.delete_thread(st.session_state.thread_id)
             st.session_state.thread_id = uuid.uuid4().hex
@@ -341,7 +336,6 @@ def _render_sidebar() -> dict[str, Any]:
         "byok": byok_creds,
         "location": Location(latitude=float(lat), longitude=float(lon)),
         "requested_provider": requested_provider,
-        "requested_routing_provider": selected_routing,
         "two_gis_api_key": two_gis_api_key,
     }
 
@@ -423,10 +417,7 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
         st.error(_translate_config_error(str(exc)))
         return False
 
-    uses_two_gis = (
-        cfg["requested_provider"] == "2gis"
-        or cfg["requested_routing_provider"] == "2gis"
-    )
+    uses_two_gis = cfg["requested_provider"] == "2gis"
     two_gis_key = cfg["two_gis_api_key"].strip() or None
     if uses_two_gis and two_gis_key is None:
         st.error("Введите API-ключ 2GIS в настройках.")
@@ -436,51 +427,67 @@ def _handle_prompt(prompt: str, cfg: dict[str, Any]) -> bool:
     with st.chat_message("user"):
         st.markdown(sanitize_markdown_output(prompt))
 
-    with st.chat_message("assistant"):
+    query = partial(
+        execute_web_query,
+        prompt,
+        cfg["location"],
+        resolved_model,
+        requested_provider=cfg["requested_provider"],
+        two_gis_api_key=two_gis_key,
+        checkpointer=st.session_state.agent_memory,
+        transit_provider=None if uses_two_gis else session_transit_provider(),
+        thread_id=st.session_state.thread_id,
+    )
+    if uses_two_gis:
+        confirmation = TwoGISConfirmation()
+        executor = ThreadPoolExecutor(max_workers=1)
+        task = executor.submit(query, confirm_two_gis=confirmation)
+        executor.shutdown(wait=False)
+        st.session_state.two_gis_task = (task, confirmation, resolved_model.model)
+    else:
         with st.spinner("Ищу места и строю ответ..."):
-            try:
-                result: WebAgentResult = execute_web_query(
-                    prompt,
-                    cfg["location"],
-                    resolved_model,
-                    requested_provider=cfg["requested_provider"],
-                    requested_routing_provider=cfg["requested_routing_provider"],
-                    two_gis_api_key=two_gis_key,
-                    checkpointer=st.session_state.agent_memory,
-                    transit_provider=session_transit_provider(),
-                    thread_id=st.session_state.thread_id,
-                )
-            except Exception as exc:
-                error_text = _format_error(exc)
-                st.error(error_text)
-                st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": f"Ошибка: {error_text}",
-                        "places": (),
-                        "route": None,
-                    }
-                )
-            else:
-                st.session_state.hide_map_results = False
-                safe_answer = sanitize_markdown_output(result.answer_text)
-                st.markdown(safe_answer)
-                _render_answer_caption(
-                    result.provider, resolved_model.model, result.cost_label
-                )
-                _render_result_details(result.places, result.route)
-                st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": safe_answer,
-                        "provider": result.provider,
-                        "cost_label": result.cost_label,
-                        "model": resolved_model.model,
-                        "places": result.places,
-                        "route": result.route,
-                    }
-                )
+            _save_answer(query, resolved_model.model)
     return True
+
+
+def _save_answer(get_result: Callable[[], WebAgentResult], model: str) -> None:
+    try:
+        result = get_result()
+    except Exception as exc:
+        st.session_state.messages.append(
+            {"role": "assistant", "content": f"Ошибка: {_format_error(exc)}"}
+        )
+        return
+    st.session_state.hide_map_results = False
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": result.answer_text,
+        "provider": result.provider,
+        "cost_label": result.cost_label,
+        "model": model,
+        "places": result.places,
+        "route": result.route,
+    })
+
+
+@st.fragment(run_every=0.5)
+def _poll_two_gis() -> None:
+    task, confirmation, model = st.session_state.two_gis_task
+    if task.done():
+        del st.session_state.two_gis_task
+        _save_answer(task.result, model)
+        st.rerun()
+    pending = confirmation.pending
+    if pending is None or pending[1].done():
+        st.caption("Готовлю ответ…")
+        return
+    request_id, decision = pending
+    st.write("Отправить один запрос в 2ГИС? Он будет учтён в лимите API.")
+    approve, reject = st.columns(2)
+    if approve.button("Отправить", key=f"approve-{request_id}"):
+        decision.set_result(True)
+    elif reject.button("Отклонить", key=f"reject-{request_id}"):
+        decision.set_result(False)
 
 
 def _translate_config_error(message: str) -> str:
@@ -531,7 +538,9 @@ def _render_workspace() -> None:
         vehicles = render_transit_controls(networks)
         with st.popover("Примеры"):
             for preset in _QUICK_PROMPTS:
-                if st.button(preset, width="stretch"):
+                if st.button(
+                    preset, width="stretch", disabled="two_gis_task" in st.session_state
+                ):
                     st.session_state.pending_prompt = preset
         st.caption(
             f"`{current_location.latitude:.6f}, {current_location.longitude:.6f}`",
@@ -563,6 +572,9 @@ def _render_workspace() -> None:
     with history:
         _render_history()
 
+    if "two_gis_task" in st.session_state:
+        _poll_two_gis()
+        return
     typed_prompt = st.chat_input("Спросите про места или маршрут рядом с точкой...")
     prompt = typed_prompt or st.session_state.pop("pending_prompt", None)
     with history:
